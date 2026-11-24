@@ -1,0 +1,93 @@
+@php
+    $fieldWrapperView = $getFieldWrapperView();
+    $statePath = $getStatePath();
+@endphp
+
+<x-dynamic-component :component="$fieldWrapperView" :field="$field">
+    <style>
+        .employee-date-calendar { border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; padding: 16px; direction: rtl; }
+        .employee-date-calendar__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+        .employee-date-calendar__title { margin: 0; color: #172554; font-size: 1rem; font-weight: 700; }
+        .employee-date-calendar__nav { border: 0; border-radius: 8px; background: #f1f5f9; color: #334155; cursor: pointer; font: inherit; font-size: .8125rem; font-weight: 600; padding: 8px 12px; }
+        .employee-date-calendar__nav:hover { background: #e2e8f0; }
+        .employee-date-calendar__weekdays, .employee-date-calendar__days { display: grid; gap: 6px; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
+        .employee-date-calendar__weekdays { color: #64748b; font-size: .75rem; font-weight: 700; margin-bottom: 6px; }
+        .employee-date-calendar__weekday { padding: 7px 0; }
+        .employee-date-calendar__blank, .employee-date-calendar__day { aspect-ratio: 1; min-height: 36px; }
+        .employee-date-calendar__day { align-items: center; background: #f8fafc; border: 1px solid transparent; border-radius: 9px; color: #334155; cursor: pointer; display: flex; font: inherit; font-size: .875rem; font-weight: 600; justify-content: center; transition: background .15s, border-color .15s, color .15s; width: 100%; }
+        .employee-date-calendar__day:hover { border-color: #93c5fd; background: #eff6ff; }
+        .employee-date-calendar__day.is-selected { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 2px 5px rgb(37 99 235 / 30%); }
+        .employee-date-calendar__summary { color: #64748b; font-size: .75rem; margin: 14px 0 0; }
+        @media (max-width: 640px) { .employee-date-calendar { padding: 12px; } .employee-date-calendar__nav { padding: 7px 8px; } .employee-date-calendar__weekdays { font-size: .625rem; } .employee-date-calendar__day { font-size: .75rem; min-height: 30px; } }
+    </style>
+    <div
+        x-data="{
+            state: $wire.{{ $applyStateBindingModifiers("\$entangle('{$statePath}')") }},
+            month: new Date().getMonth(),
+            year: new Date().getFullYear(),
+            weekDays: ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربع', 'خميس', 'جمعة'],
+            init() {
+                if (!Array.isArray(this.state)) this.state = [];
+            },
+            previousMonth() {
+                if (this.month === 0) { this.month = 11; this.year--; } else { this.month--; }
+            },
+            nextMonth() {
+                if (this.month === 11) { this.month = 0; this.year++; } else { this.month++; }
+            },
+            monthTitle() {
+                return new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric' })
+                    .format(new Date(this.year, this.month, 1));
+            },
+            days() {
+                const offset = (new Date(this.year, this.month, 1).getDay() + 1) % 7;
+                const count = new Date(this.year, this.month + 1, 0).getDate();
+                return Array.from({ length: offset + count }, (_, index) => index < offset ? null : index - offset + 1);
+            },
+            dateValue(day) {
+                return `${this.year}-${String(this.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            },
+            isSelected(day) {
+                return this.state.includes(this.dateValue(day));
+            },
+            toggle(day) {
+                const date = this.dateValue(day);
+                this.state = this.isSelected(day)
+                    ? this.state.filter((selected) => selected !== date)
+                    : [...this.state, date].sort();
+            },
+        }"
+        x-init="init()"
+        class="employee-date-calendar"
+    >
+        <div class="employee-date-calendar__header">
+            <button type="button" x-on:click="previousMonth()" class="employee-date-calendar__nav">الشهر السابق</button>
+            <p x-text="monthTitle()" class="employee-date-calendar__title"></p>
+            <button type="button" x-on:click="nextMonth()" class="employee-date-calendar__nav">الشهر التالي</button>
+        </div>
+
+        <div class="employee-date-calendar__weekdays">
+            <template x-for="dayName in weekDays" :key="dayName">
+                <div x-text="dayName" class="employee-date-calendar__weekday"></div>
+            </template>
+        </div>
+        <div class="employee-date-calendar__days">
+            <template x-for="(day, index) in days()" :key="index">
+                <div>
+                    <template x-if="day === null"><span class="employee-date-calendar__blank"></span></template>
+                    <template x-if="day !== null">
+                        <button
+                            type="button"
+                            x-on:click="toggle(day)"
+                            x-text="day"
+                            x-bind:class="{ 'is-selected': isSelected(day) }"
+                            class="employee-date-calendar__day"
+                        ></button>
+                    </template>
+                </div>
+            </template>
+        </div>
+
+        <p class="employee-date-calendar__summary" x-show="state.length" x-text="`تم اختيار ${state.length} يوم`"></p>
+    </div>
+</x-dynamic-component>

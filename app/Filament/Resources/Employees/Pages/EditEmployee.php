@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Filament\Resources\Employees\Pages;
+
+use App\Filament\Resources\Employees\Concerns\HandlesShiftAssignments;
+use App\Filament\Resources\Employees\EmployeeResource;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\ViewAction;
+use Filament\Resources\Pages\EditRecord;
+
+class EditEmployee extends EditRecord
+{
+    use HandlesShiftAssignments;
+
+    protected static string $resource = EmployeeResource::class;
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $record = $this->getRecord();
+
+        $data['shift_ids'] = $record
+            ->shifts()
+            ->pluck('shifts.id')
+            ->reject(fn ($id) => (int) $id === (int) $record->shift_id)
+            ->values()
+            ->all();
+
+        $schedules = $record->shiftSchedules()->get(['shift_id', 'days', 'start_date', 'end_date']);
+        if ($schedules->isNotEmpty()) {
+            $datedSchedules = $schedules->filter(fn ($schedule) => $schedule->start_date !== null);
+            $isUniform = $datedSchedules->isEmpty() && $schedules->count() === 1 && count($schedules->first()->days ?? []) === 7;
+            $data['shift_assignment_mode'] = $datedSchedules->isNotEmpty() ? 'dated' : ($isUniform ? 'uniform' : 'weekly');
+            $data['uniform_shift_id'] = $isUniform ? $schedules->first()->shift_id : null;
+            $data['weekly_shift_schedule'] = $isUniform || $datedSchedules->isNotEmpty() ? [] : $schedules->map(fn ($schedule) => [
+                'shift_id' => $schedule->shift_id,
+                'days' => $schedule->days,
+            ])->all();
+            $data['dated_shift_schedule'] = $datedSchedules
+                ->groupBy('shift_id')
+                ->map(fn ($items) => [
+                    'shift_id' => $items->first()->shift_id,
+                    'dates' => $items->flatMap(function ($schedule): array {
+                        $start = $schedule->start_date->copy();
+                        $end = ($schedule->end_date ?? $schedule->start_date)->copy();
+                        $dates = [];
+
+                        while ($start->lessThanOrEqualTo($end)) {
+                            $dates[] = $start->toDateString();
+                            $start->addDay();
+                        }
+
+                        return $dates;
+                    })->unique()->values()->all(),
+                ])
+                ->values()
+                ->all();
+        } else {
+            $data['shift_assignment_mode'] = 'legacy';
+        }
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return $this->storeAdditionalShiftIds($data);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            ViewAction::make(),
+            DeleteAction::make(),
+        ];
+    }
+
+    protected function afterSave(): void
+    {
+        $this->syncAdditionalShifts($this->record);
+    }
+}

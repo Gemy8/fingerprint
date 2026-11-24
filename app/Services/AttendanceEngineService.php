@@ -1,0 +1,711 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Attendance;
+use App\Models\Employee;
+use App\Models\FingerprintLog;
+use App\Models\OfficialHoliday;
+use App\Models\PayrollSetting;
+use App\Models\Shift;
+use Carbon\Carbon;
+
+class AttendanceEngineService
+{
+    public function processDaily($date, int $companyId): void
+    {
+        $settings = PayrollSetting::forCompany($companyId);
+        $dayStart = Carbon::parse($date)->startOfDay();
+        $dayEnd = $dayStart->copy()->addDay()->setTime(6, 0);
+        $currentDayEnd = $dayStart->copy()->endOfDay();
+        $workDate = Carbon::parse($date);
+        $isOfficialHoliday = $this->isOfficialHoliday($companyId, $workDate);
+
+        FingerprintLog::query()
+            ->whereBetween('punch_time', [$dayStart, $dayEnd])
+            ->where('company_id', $companyId)
+            ->orderBy('punch_time')
+            ->get()
+            ->groupBy(fn (FingerprintLog $log) => $log->punch_code ?: $log->user_id)
+            ->each(function ($userLogs, $punchCode) use ($date, $companyId, $settings, $dayStart, $dayEnd, $currentDayEnd, $isOfficialHoliday): void {
+                $employee = Employee::query()
+                    ->where('company_id', $companyId)
+                    ->where(function ($query) use ($punchCode) {
+                        $query->where('biometric_code', $punchCode)
+                            ->orWhere('employee_code', $punchCode);
+                    })
+                    ->first();
+
+                if (! $employee) {
+                    return;
+                }
+
+                $logs = $userLogs->sortBy('punch_time')->values();
+                $currentDayLogs = $logs->filter(
+                    fn (FingerprintLog $log): bool => Carbon::parse($log->punch_time)->betweenIncluded($dayStart, $currentDayEnd)
+                )->values();
+                $nextDayEarlyLogs = $logs->filter(
+                    fn (FingerprintLog $log): bool => Carbon::parse($log->punch_time)->greaterThan($currentDayEnd)
+                        && Carbon::parse($log->punch_time)->lessThanOrEqualTo($dayEnd)
+                )->values();
+
+                if ($currentDayLogs->isEmpty() && $nextDayEarlyLogs->isEmpty()) {
+                    return;
+                }
+
+                $inLogs = $currentDayLogs->filter(
+                    fn (FingerprintLog $log): bool => $this->fingerprintType($log) === 'in'
+                )->values();
+                $outLogs = $currentDayLogs->filter(
+                    fn (FingerprintLog $log): bool => $this->fingerprintType($log) === 'out'
+                )->merge($nextDayEarlyLogs->filter(
+                    fn (FingerprintLog $log): bool => $this->fingerprintType($log) === 'out'
+                ))->values();
+
+                $hasTypedPunches = $inLogs->isNotEmpty() || $outLogs->isNotEmpty();
+
+                if ($inLogs->isEmpty() && $currentDayLogs->isNotEmpty()) {
+                    $firstCurrentPunch = Carbon::parse($currentDayLogs->first()->punch_time);
+                    $previousAttendance = Attendance::query()
+                        ->where('employee_id', $employee->id)
+                        ->whereDate('work_date', Carbon::parse($date)->subDay()->toDateString())
+                        ->first();
+
+                    if ($firstCurrentPunch->lessThanOrEqualTo($dayStart->copy()->setTime(6, 0)) && $previousAttendance) {
+                        return;
+                    }
+                }
+
+                if ($inLogs->isEmpty() && $outLogs->isNotEmpty()) {
+                    $checkOutTime = Carbon::parse($outLogs->last()->punch_time);
+
+                    if ($checkOutTime->hour < 6) {
+                        return;
+                    }
+
+                    $shift = $this->resolveShiftFromCheckOutOnly($employee, $checkOutTime, $settings);
+                    $referenceTime = $checkOutTime;
+                    $isOffDay = $referenceTime ? ! $this->isEmployeeScheduledToWork($employee, $referenceTime) : false;
+                    $workedMinutes = 0;
+                    $lateMinutes = 0;
+                    $earlyLeaveMinutes = 0;
+                    $overtimeMinutes = 0;
+                    $existing = Attendance::query()
+                        ->where('employee_id', $employee->id)
+                        ->whereDate('work_date', $date)
+                        ->first();
+
+                    $status = $isOfficialHoliday ? 'holiday' : 'missing_check_in';
+
+                    Attendance::updateOrCreate(
+                        [
+                            'employee_id' => $employee->id,
+                            'work_date' => $date,
+                        ],
+                        [
+                            'company_id' => $companyId,
+                            'shift_id' => $shift?->id,
+                            'device_id' => $userLogs->first()->device_id,
+                            'check_in_time' => null,
+                            'check_out_time' => $checkOutTime,
+                            'total_hours' => null,
+                            'late_minutes' => 0,
+                            'overtime_minutes' => 0,
+                            'early_leave_minutes' => 0,
+                            'overtime_approved_by' => null,
+                            'overtime_approved_at' => null,
+                            'is_overnight' => $shift && $shift->end_time < $shift->start_time,
+                            'status' => $status,
+                            'source' => 'device',
+                            'attendance_type' => 'normal',
+                            'notes' => $isOfficialHoliday ? 'يوم عطلة رسمية' : 'لا توجد بصمة دخول',
+                        ],
+                    );
+
+                    return;
+                }
+
+                $checkOutLog = $hasTypedPunches
+                    ? $outLogs->last()
+                    : ($currentDayLogs->count() > 1 ? $currentDayLogs->last() : null);
+                $checkOutTime = $checkOutLog ? Carbon::parse($checkOutLog->punch_time) : null;
+
+                $checkInCandidates = $inLogs->isNotEmpty()
+                    ? $inLogs->values()
+                    : $currentDayLogs->values();
+
+                // Pick the most relevant IN for the shift (not simply the first punch of the day).
+                $selectedCheckIn = null;
+                foreach ($checkInCandidates as $candidate) {
+                    $candidateTime = Carbon::parse($candidate->punch_time);
+
+                    if ($checkOutTime && $candidateTime->greaterThan($checkOutTime)) {
+                        continue;
+                    }
+
+                    if ($employee->assignedShifts()->isNotEmpty()) {
+                        $match = $this->bestShiftMatch($employee, $candidateTime, $checkOutTime, $settings);
+                        $score = $match['score'] ?? $this->entryScoreMinutes($candidateTime, $employee->shift, $settings);
+                    } else {
+                        $score = $this->entryScoreMinutes($candidateTime, $employee->shift, $settings);
+                    }
+
+                    $preferLaterWhenClose = $selectedCheckIn
+                        && abs($score - $selectedCheckIn['score']) <= 5
+                        && $candidateTime->greaterThan($selectedCheckIn['time']);
+
+                    if (
+                        ! $selectedCheckIn
+                        || $score < $selectedCheckIn['score']
+                        || ($score === $selectedCheckIn['score'] && $candidateTime->greaterThan($selectedCheckIn['time']))
+                        || $preferLaterWhenClose
+                    ) {
+                        $selectedCheckIn = [
+                            'time' => $candidateTime,
+                            'score' => $score,
+                        ];
+                    }
+                }
+
+                $checkInTime = $selectedCheckIn['time'] ?? ($checkInCandidates->isNotEmpty() ? Carbon::parse($checkInCandidates->first()->punch_time) : null);
+
+                if (! $checkInTime && ! $checkOutTime) {
+                    return;
+                }
+
+                $punchesAfterCheckIn = $logs->filter(
+                    fn (FingerprintLog $log): bool => $checkInTime
+                        ? Carbon::parse($log->punch_time)->greaterThan($checkInTime)
+                        : true
+                )->values();
+
+                if ($checkInTime) {
+                    $typedOutsAfterCheckIn = $punchesAfterCheckIn->filter(
+                        fn (FingerprintLog $log): bool => $this->fingerprintType($log) === 'out'
+                    )->values();
+
+                    if ($typedOutsAfterCheckIn->isNotEmpty()) {
+                        $checkOutLog = $typedOutsAfterCheckIn->last();
+                    } else {
+                        $checkOutLog = ! $hasTypedPunches && $punchesAfterCheckIn->isNotEmpty()
+                            ? $punchesAfterCheckIn->last()
+                            : null;
+                    }
+
+                    $checkOutTime = $checkOutLog ? Carbon::parse($checkOutLog->punch_time) : null;
+                }
+
+                $isWrongShiftWhenAutoDetectOff = false;
+                $referenceTime = $checkInTime ?? $checkOutTime;
+
+                if ($checkInTime && ! $settings->auto_detect_shift && $employee->assignedShifts()->isNotEmpty()) {
+                    $actualMatch = $this->bestShiftMatch($employee, $checkInTime, $checkOutTime, $settings);
+                    $isWrongShiftWhenAutoDetectOff = ! $actualMatch
+                        || ! in_array($actualMatch['shift']?->id, $employee->assignedShiftIds(), true);
+                }
+
+                $shift = $checkInTime
+                    ? $this->resolveShift($employee, $checkInTime, $checkOutTime, $settings)
+                    : $employee->shift;
+                $isOffDay = $referenceTime ? ! $this->isEmployeeScheduledToWork($employee, $referenceTime) : false;
+                $workedMinutes = $this->calculateWorkedMinutes($checkInTime, $checkOutTime, $shift);
+                $lateMinutes = 0;
+                $earlyLeaveMinutes = 0;
+                $overtimeMinutes = 0;
+                $existing = Attendance::query()
+                    ->where('employee_id', $employee->id)
+                    ->whereDate('work_date', $date)
+                    ->first();
+
+                if ($isOfficialHoliday) {
+                    $lateMinutes = 0;
+                    $earlyLeaveMinutes = 0;
+                    $overtimeMinutes = $workedMinutes;
+                }
+
+                if ($checkInTime && $checkOutTime && ! $isWrongShiftWhenAutoDetectOff) {
+                    if ($isOfficialHoliday || $isOffDay) {
+                        $overtimeMinutes = $workedMinutes;
+                    } else {
+                        $lateMinutes = $this->calculateLateMinutes($checkInTime, $shift);
+                        $earlyLeaveMinutes = $this->calculateEarlyLeaveMinutes($checkInTime, $checkOutTime, $shift, $settings);
+                        $overtimeMinutes = $this->calculateOvertimeMinutes($checkInTime, $checkOutTime, $shift);
+                    }
+                }
+
+                $isApprovedOvertime = $overtimeMinutes > 0 && (bool) $existing?->overtime_approved_at;
+                $status = match (true) {
+                    $isOfficialHoliday => 'holiday',
+                    ! $checkInTime => 'missing_check_in',
+                    ! $checkOutTime => 'missing_check_out',
+                    $isWrongShiftWhenAutoDetectOff => 'absent',
+                    $isOffDay => ($isApprovedOvertime ? 'overtime' : 'off_day'),
+                    $lateMinutes > 0 => 'late',
+                    $earlyLeaveMinutes > 0 => 'early_leave',
+                    $overtimeMinutes > 0 && $isApprovedOvertime => 'overtime',
+                    default => 'present',
+                };
+
+                Attendance::updateOrCreate(
+                    [
+                        'employee_id' => $employee->id,
+                        'work_date' => $date,
+                    ],
+                    [
+                        'company_id' => $companyId,
+                        'shift_id' => $shift?->id,
+                        'device_id' => $userLogs->first()->device_id,
+                        'check_in_time' => $checkInTime,
+                        'check_out_time' => $checkOutTime,
+                        'total_hours' => $workedMinutes > 0 ? round($workedMinutes / 60, 2) : null,
+                        'late_minutes' => $lateMinutes,
+                        'overtime_minutes' => $overtimeMinutes,
+                        'early_leave_minutes' => $earlyLeaveMinutes,
+                        'overtime_approved_by' => $overtimeMinutes > 0 ? $existing?->overtime_approved_by : null,
+                        'overtime_approved_at' => $overtimeMinutes > 0 ? $existing?->overtime_approved_at : null,
+                        'is_overnight' => $shift && $shift->end_time < $shift->start_time,
+                        'status' => $status,
+                        'source' => 'device',
+                        'attendance_type' => 'normal',
+                        'notes' => match ($status) {
+                            'holiday' => 'يوم عطلة رسمية',
+                            'missing_check_in' => 'لا توجد بصمة دخول',
+                            'missing_check_out' => 'لا توجد بصمة خروج',
+                            'off_day' => 'يوم عطلة',
+                            default => $existing?->notes,
+                        },
+                    ],
+                );
+            });
+
+        Employee::query()
+            ->where('company_id', $companyId)
+            ->where('status', true)
+            ->get()
+            ->each(function (Employee $employee) use ($date, $companyId): void {
+                if (Attendance::query()
+                    ->where('employee_id', $employee->id)
+                    ->whereDate('work_date', $date)
+                    ->exists()) {
+                    return;
+                }
+
+                $workDate = Carbon::parse($date);
+
+                $shift = $this->scheduledShiftForDate($employee, $workDate);
+
+                if ($this->isOfficialHoliday($companyId, $workDate)) {
+                    Attendance::create([
+                        'employee_id' => $employee->id,
+                        'company_id' => $companyId,
+                        'shift_id' => $shift?->id,
+                        'work_date' => $date,
+                        'late_minutes' => 0,
+                        'overtime_minutes' => 0,
+                        'early_leave_minutes' => 0,
+                        'is_overnight' => (bool) ($shift && $shift->end_time < $shift->start_time),
+                        'status' => 'holiday',
+                        'source' => 'manual',
+                        'attendance_type' => 'normal',
+                        'notes' => 'يوم عطلة رسمية',
+                    ]);
+
+                    return;
+                }
+
+                if (! $this->isEmployeeScheduledToWork($employee, $workDate)) {
+                    return;
+                }
+
+                Attendance::create([
+                    'employee_id' => $employee->id,
+                    'company_id' => $companyId,
+                    'shift_id' => $shift?->id,
+                    'work_date' => $date,
+                    'late_minutes' => 0,
+                    'overtime_minutes' => 0,
+                    'early_leave_minutes' => 0,
+                    'is_overnight' => (bool) ($shift && $shift->end_time < $shift->start_time),
+                    'status' => 'absent',
+                    'source' => 'manual',
+                    'attendance_type' => 'normal',
+                    'notes' => 'غائب لعدم وجود بصمة',
+                ]);
+            });
+    }
+
+    private function calculateLateMinutes(Carbon $checkInTime, $shift): int
+    {
+        if (! $shift?->start_time) {
+            return 0;
+        }
+
+        $shiftStart = $this->shiftStartAt($checkInTime, $shift);
+        $graceMinutes = max(0, (int) ($shift->late_after ?? 0));
+        $lateMinutes = $shiftStart->diffInMinutes($checkInTime, false);
+
+        if ($lateMinutes <= $graceMinutes) {
+            return 0;
+        }
+
+        return max(0, $lateMinutes);
+    }
+
+    private function calculateEarlyLeaveMinutes(?Carbon $checkInTime, ?Carbon $checkOutTime, $shift, PayrollSetting $settings): int
+    {
+        if (! $settings->early_leave_enabled || ! $checkInTime || ! $checkOutTime || ! $shift?->end_time) {
+            return 0;
+        }
+
+        $shiftEnd = $this->shiftEndAt($checkInTime, $shift);
+
+        if ($checkOutTime->greaterThanOrEqualTo($shiftEnd)) {
+            return 0;
+        }
+
+        $graceMinutes = max(0, (int) ($settings->early_leave_grace_minutes ?? 0));
+        $minutes = $checkOutTime->diffInMinutes($shiftEnd);
+
+        return $minutes > $graceMinutes ? $minutes : 0;
+    }
+
+    private function calculateOvertimeMinutes(?Carbon $checkInTime, ?Carbon $checkOutTime, $shift): int
+    {
+        if (! $checkInTime || ! $checkOutTime || ! $shift?->end_time) {
+            return 0;
+        }
+
+        $shiftEnd = $this->shiftEndAt($checkInTime, $shift);
+
+        if ($checkOutTime->lessThanOrEqualTo($shiftEnd)) {
+            return 0;
+        }
+
+        return $shiftEnd->diffInMinutes($checkOutTime);
+    }
+
+    private function calculateWorkedMinutes(?Carbon $checkInTime, ?Carbon $checkOutTime, $shift): int
+    {
+        if (! $checkInTime || ! $checkOutTime) {
+            return 0;
+        }
+
+        $normalizedCheckOut = $checkOutTime->copy();
+
+        if ($normalizedCheckOut->lessThan($checkInTime)) {
+            $normalizedCheckOut->addDay();
+        }
+
+        $minutes = $checkInTime->diffInMinutes($normalizedCheckOut);
+
+        return max(0, $minutes - (int) ($shift?->break_time ?? 0));
+    }
+
+    private function resolveShift(Employee $employee, Carbon $checkInTime, ?Carbon $checkOutTime, PayrollSetting $settings)
+    {
+        if ($employee->hasShiftSchedule()) {
+            return $employee->scheduledShiftForDate($checkInTime) ?? $employee->shift;
+        }
+
+        $fallback = $employee->shift;
+        $candidateShifts = $this->candidateShiftsForDetection($employee, $settings)
+            ->filter(fn (Shift $shift): bool => $this->isScheduledWorkDay($shift, $checkInTime))
+            ->values();
+
+        if ($candidateShifts->isEmpty()) {
+            return $fallback;
+        }
+
+        if (! $settings->auto_detect_shift) {
+            $best = $this->bestShiftMatch($employee, $checkInTime, $checkOutTime, $settings, $candidateShifts);
+
+            return $best['shift'] ?? $fallback;
+        }
+
+        $best = $this->bestShiftMatch($employee, $checkInTime, $checkOutTime, $settings, $candidateShifts);
+
+        if ($best) {
+            $bestShiftStart = $this->shiftStartAt($checkInTime, $best['shift']);
+
+            if ($checkInTime->lessThanOrEqualTo($bestShiftStart)) {
+                return $best['shift'];
+            }
+
+            if ($best['entry_score'] <= (int) $settings->auto_detect_tolerance) {
+                return $best['shift'];
+            }
+        }
+
+        return $fallback;
+    }
+
+    private function candidateShiftsForDetection(Employee $employee, ?PayrollSetting $settings = null)
+    {
+        $assignedShifts = $employee->assignedShifts();
+
+        if ($settings?->auto_detect_shift ?? true) {
+            if ($assignedShifts->count() > 1) {
+                return $assignedShifts;
+            }
+
+            return Shift::query()
+                ->where('company_id', $employee->company_id)
+                ->where('status', true)
+                ->get();
+        }
+
+        if ($assignedShifts->isNotEmpty()) {
+            return $assignedShifts;
+        }
+
+        return Shift::query()
+            ->where('company_id', $employee->company_id)
+            ->where('status', true)
+            ->get();
+    }
+
+    private function bestShiftMatch(Employee $employee, Carbon $checkInTime, ?Carbon $checkOutTime, ?PayrollSetting $settings = null, $candidateShifts = null): ?array
+    {
+        $best = null;
+        $windowMinutes = $this->preShiftPunchWindowMinutes($settings);
+
+        $shifts = $candidateShifts ?: $this->candidateShiftsForDetection($employee, $settings);
+
+        if ($shifts->isEmpty()) {
+            $shifts = Shift::query()
+                ->where('company_id', $employee->company_id)
+                ->where('status', true)
+                ->get();
+        }
+
+        $shifts
+            ->each(function (Shift $shift) use ($checkInTime, $checkOutTime, $windowMinutes, &$best): void {
+                $entryScore = $this->entryScoreMinutes($checkInTime, $shift, $windowMinutes);
+                $exitScore = 0;
+
+                if ($checkOutTime && $shift->end_time) {
+                    $expectedEnd = $this->shiftEndAt($checkInTime, $shift);
+
+                    $actualCheckOut = $checkOutTime->copy();
+                    if ($actualCheckOut->lessThan($checkInTime)) {
+                        $actualCheckOut->addDay();
+                    }
+
+                    $exitScore = $expectedEnd->diffInMinutes($actualCheckOut);
+                }
+
+                // Prioritize matching check-in time, then use check-out time as a tie-breaker.
+                $score = ($entryScore * 2) + $exitScore;
+
+                if (! $best || $score < $best['score']) {
+                    $best = [
+                        'shift' => $shift,
+                        'score' => $score,
+                        'entry_score' => $entryScore,
+                    ];
+                }
+            });
+
+        return $best;
+    }
+
+    private function entryScoreMinutes(Carbon $checkInTime, $shift, int $preShiftWindowMinutes = 60): float
+    {
+        if (! $shift?->start_time) {
+            return 999999;
+        }
+
+        $expectedStart = $this->shiftStartAt($checkInTime, $shift);
+        if ($checkInTime->lessThan($expectedStart)) {
+            $minutesBeforeStart = $checkInTime->diffInMinutes($expectedStart);
+
+            if ($minutesBeforeStart <= $preShiftWindowMinutes) {
+                return max(0, $minutesBeforeStart - 0.1);
+            }
+
+            return $minutesBeforeStart + 0.5;
+        }
+
+        if ($checkInTime->greaterThan($expectedStart)) {
+            return $expectedStart->diffInMinutes($checkInTime) + 0.1;
+        }
+
+        return 0;
+    }
+
+    private function preShiftPunchWindowMinutes(?PayrollSetting $settings = null): int
+    {
+        return max(0, (int) ($settings?->pre_shift_punch_window_minutes ?? 60));
+    }
+
+    private function shiftStartAt(Carbon $referenceTime, $shift): Carbon
+    {
+        $shiftStart = Carbon::parse($referenceTime->toDateString().' '.$shift->start_time);
+
+        if ($shift?->end_time && $shift->end_time < $shift->start_time && $referenceTime->hour < 6) {
+            $shiftStart->subDay();
+        }
+
+        return $shiftStart;
+    }
+
+    private function shiftEndAt(Carbon $referenceTime, $shift): Carbon
+    {
+        $shiftStart = $this->shiftStartAt($referenceTime, $shift);
+        $shiftEnd = Carbon::parse($shiftStart->toDateString().' '.$shift->end_time);
+
+        if ($shift?->start_time && $shift->end_time < $shift->start_time) {
+            $shiftEnd->addDay();
+        }
+
+        return $shiftEnd;
+    }
+
+    private function isScheduledWorkDay($shift, Carbon $referenceTime): bool
+    {
+        $workingDays = $shift?->working_days ?: [
+            'saturday',
+            'sunday',
+            'monday',
+            'tuesday',
+            'wednesday',
+            'thursday',
+        ];
+
+        return in_array(strtolower($referenceTime->englishDayOfWeek), $workingDays, true);
+    }
+
+    private function fingerprintType(FingerprintLog $log): string
+    {
+        $type = strtolower(trim((string) ($log->type ?? '')));
+
+        if (in_array($type, ['in', 'out'], true)) {
+            return $type;
+        }
+
+        $rawData = is_array($log->raw_data ?? null) ? $log->raw_data : [];
+        $state = strtolower(trim((string) (
+            $rawData['state']
+            ?? $rawData['State']
+            ?? $rawData['status']
+            ?? $rawData['type']
+            ?? $rawData['direction']
+            ?? ''
+        )));
+        $state = str_replace([' ', "\t", "\n", "\r"], '', $state);
+
+        if (in_array($state, ['c/out', 'cout', 'out', 'o'], true) || str_contains($state, 'خروج')) {
+            return 'out';
+        }
+
+        if (in_array($state, ['c/in', 'cin', 'in', 'i'], true) || str_contains($state, 'دخول')) {
+            return 'in';
+        }
+
+        return 'in';
+    }
+
+    private function resolveShiftFromCheckOutOnly(Employee $employee, Carbon $checkOutTime, PayrollSetting $settings)
+    {
+        if ($employee->hasShiftSchedule()) {
+            return $employee->scheduledShiftForDate($checkOutTime) ?? $employee->shift;
+        }
+
+        $candidateShifts = $this->candidateShiftsForDetection($employee, $settings)
+            ->filter(fn (Shift $shift): bool => $this->isScheduledWorkDay($shift, $checkOutTime))
+            ->values();
+
+        if ($candidateShifts->isEmpty()) {
+            return $employee->shift;
+        }
+
+        $best = null;
+        $bestScore = null;
+
+        foreach ($candidateShifts as $shift) {
+            if (! $shift?->end_time) {
+                continue;
+            }
+
+            $expectedEnd = $this->shiftEndAt($checkOutTime, $shift);
+            $score = $expectedEnd->diffInMinutes($checkOutTime);
+
+            if ($bestScore === null || $score < $bestScore) {
+                $best = [
+                    'shift' => $shift,
+                    'score' => $score,
+                ];
+                $bestScore = $score;
+            }
+        }
+
+        if (! $best) {
+            return $employee->shift;
+        }
+
+        return $bestScore !== null && $bestScore <= 240
+            ? $best['shift']
+            : $employee->shift;
+    }
+
+    private function scheduledShiftForDate(Employee $employee, Carbon $date): ?Shift
+    {
+        if ($employee->hasShiftSchedule()) {
+            return $employee->scheduledShiftForDate($date) ?? $employee->shift;
+        }
+
+        $workingDay = strtolower($date->englishDayOfWeek);
+
+        $matchingShifts = $employee->assignedShifts()
+            ->filter(function (Shift $shift) use ($workingDay): bool {
+                $workingDays = array_map('strtolower', $shift->working_days ?? []);
+
+                return $workingDays === [] || in_array($workingDay, $workingDays, true);
+            })
+            ->sortBy(function (Shift $shift): string {
+                return (string) ($shift->start_time ?? '23:59:59');
+            })
+            ->values();
+
+        if ($matchingShifts->isNotEmpty()) {
+            return $matchingShifts->first();
+        }
+
+        return $employee->shift;
+    }
+
+    private function isEmployeeScheduledToWork(Employee $employee, Carbon $date): bool
+    {
+        if ($employee->hasShiftSchedule()) {
+            return $employee->scheduledShiftForDate($date) !== null;
+        }
+
+        $workingDays = $employee->assignedShifts()
+            ->flatMap(fn (Shift $shift) => $shift->working_days ?? [])
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($workingDays)) {
+            $workingDays = $employee->shift?->working_days ?: [
+                'saturday',
+                'sunday',
+                'monday',
+                'tuesday',
+                'wednesday',
+                'thursday',
+            ];
+        }
+
+        return in_array(strtolower($date->englishDayOfWeek), $workingDays, true);
+    }
+
+    private function isOfficialHoliday(int $companyId, Carbon $date): bool
+    {
+        return OfficialHoliday::query()
+            ->where('company_id', $companyId)
+            ->whereDate('holiday_date', $date->toDateString())
+            ->exists();
+    }
+}

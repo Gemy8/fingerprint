@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Filament\Resources\Devices\Tables;
+
+use App\Filament\Pages\DeviceSyncReview;
+use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+
+class DevicesTable
+{
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('device_type')
+                    ->label('نوع الجهاز')
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('company.name')
+                    ->label('الشركة')
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('ip_address')
+                    ->label('IP'),
+
+                TextColumn::make('port')
+                    ->label('البورت'),
+
+                TextColumn::make('serial_number')
+                    ->label('السيريال'),
+
+                TextColumn::make('location')
+                    ->label('الموقع'),
+
+                TextColumn::make('model')
+                    ->label('الموديل'),
+
+                IconColumn::make('status')
+                    ->label('نشط')
+                    ->boolean(),
+            ])
+            ->recordUrl(fn ($record): string => \App\Filament\Resources\Devices\DeviceResource::getUrl('edit', ['record' => $record]))
+            ->recordActions([
+                Action::make('syncDevice')
+                    ->label('مزامنة الآن')
+                    ->icon('heroicon-m-arrow-path')
+                    ->color('primary')
+                    ->url(fn ($record): string => DeviceSyncReview::getUrl(['device' => $record])),
+                ViewAction::make(),
+                EditAction::make(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
+                ]),
+            ]);
+    }
+}
