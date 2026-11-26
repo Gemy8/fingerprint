@@ -249,6 +249,8 @@
         </form>
 
         @if ($run)
+            @include('filament.partials.payroll-approval')
+
             <div class="reports-summary">
                 <div class="reports-card">
                     <div class="label">عدد الموظفين بعد الفلاتر</div>

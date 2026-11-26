@@ -18,12 +18,16 @@ class Device extends Model
         'location',
         'model',
         'status',
+        'last_synced_at',
+        'last_sync_status',
+        'last_sync_message',
     ];
 
     protected function casts(): array
     {
         return [
             'status' => 'boolean',
+            'last_synced_at' => 'datetime',
         ];
     }
 

@@ -22,6 +22,7 @@ class PayrollItem extends Model
         'loan_deduction',
         'absence_days',
         'delay_minutes',
+        'early_leave_minutes',
         'overtime_hours',
         'net_salary',
     ];

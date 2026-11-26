@@ -24,13 +24,14 @@ trait ScopesCompaniesByMembership
                 return;
             }
 
-            $companyIds = DB::table('company_user')
+            $companyQuery = DB::table('company_user')
                 ->join('companies', 'companies.id', '=', 'company_user.company_id')
                 ->where('company_user.user_id', $user->id)
                 ->where('company_user.is_active', true)
-                ->where('companies.status', true)
-                ->pluck('company_user.company_id')
-                ->all();
+                ->where('companies.status', true);
+            // Expired subscriptions (after the grace days) lose access to their data.
+            \App\Models\Company::whereSubscriptionValid($companyQuery);
+            $companyIds = $companyQuery->pluck('company_user.company_id')->all();
 
             if (empty($companyIds)) {
                 $query->whereRaw('1 = 0');

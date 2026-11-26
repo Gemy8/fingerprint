@@ -165,6 +165,8 @@
         </form>
 
         @if ($run)
+            @include('filament.partials.payroll-approval')
+
             <div class="payroll-summary">
                 <div class="payroll-card">
                     <div class="label">إجمالي المستحقات</div>

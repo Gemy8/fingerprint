@@ -5,10 +5,12 @@ namespace App\Services;
 use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\FingerprintLog;
+use App\Models\LeaveRequest;
 use App\Models\OfficialHoliday;
 use App\Models\PayrollSetting;
 use App\Models\Shift;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 
 class AttendanceEngineService
 {
@@ -16,7 +18,8 @@ class AttendanceEngineService
     {
         $settings = PayrollSetting::forCompany($companyId);
         $dayStart = Carbon::parse($date)->startOfDay();
-        $dayEnd = $dayStart->copy()->addDay()->setTime(6, 0);
+        $cutoffMinutes = $this->overnightCutoffMinutes($companyId);
+        $dayEnd = $dayStart->copy()->addDay()->startOfDay()->addMinutes($cutoffMinutes);
         $currentDayEnd = $dayStart->copy()->endOfDay();
         $workDate = Carbon::parse($date);
         $isOfficialHoliday = $this->isOfficialHoliday($companyId, $workDate);
@@ -27,7 +30,9 @@ class AttendanceEngineService
             ->orderBy('punch_time')
             ->get()
             ->groupBy(fn (FingerprintLog $log) => $log->punch_code ?: $log->user_id)
-            ->each(function ($userLogs, $punchCode) use ($date, $companyId, $settings, $dayStart, $dayEnd, $currentDayEnd, $isOfficialHoliday): void {
+            ->each(function ($userLogs, $punchCode) use ($date, $companyId, $settings, $dayStart, $dayEnd, $currentDayEnd, $isOfficialHoliday, $cutoffMinutes): void {
+                $userLogs = $this->collapseDuplicatePunches($userLogs);
+
                 $employee = Employee::query()
                     ->where('company_id', $companyId)
                     ->where(function ($query) use ($punchCode) {
@@ -41,6 +46,21 @@ class AttendanceEngineService
                 }
 
                 $logs = $userLogs->sortBy('punch_time')->values();
+
+                // A punch that already closed yesterday's (overnight) attendance must not start a new day.
+                $previousDay = Attendance::query()
+                    ->where('employee_id', $employee->id)
+                    ->whereDate('work_date', Carbon::parse($date)->subDay()->toDateString())
+                    ->first();
+
+                if ($previousDay?->check_out_time) {
+                    $consumed = Carbon::parse($previousDay->check_out_time);
+                    $logs = $logs->reject(fn (FingerprintLog $log): bool => Carbon::parse($log->punch_time)->equalTo($consumed))->values();
+
+                    if ($logs->isEmpty()) {
+                        return;
+                    }
+                }
                 $currentDayLogs = $logs->filter(
                     fn (FingerprintLog $log): bool => Carbon::parse($log->punch_time)->betweenIncluded($dayStart, $currentDayEnd)
                 )->values();
@@ -62,7 +82,10 @@ class AttendanceEngineService
                     fn (FingerprintLog $log): bool => $this->fingerprintType($log) === 'out'
                 ))->values();
 
-                $hasTypedPunches = $inLogs->isNotEmpty() || $outLogs->isNotEmpty();
+                // Devices that do not send in/out states (or send "0" for everything) give untyped punches.
+                // Typed logic is used only when the day really has an explicit OUT punch.
+                // Otherwise: first punch = check-in, last punch = check-out.
+                $hasTypedPunches = $outLogs->isNotEmpty();
 
                 if ($inLogs->isEmpty() && $currentDayLogs->isNotEmpty()) {
                     $firstCurrentPunch = Carbon::parse($currentDayLogs->first()->punch_time);
@@ -71,7 +94,7 @@ class AttendanceEngineService
                         ->whereDate('work_date', Carbon::parse($date)->subDay()->toDateString())
                         ->first();
 
-                    if ($firstCurrentPunch->lessThanOrEqualTo($dayStart->copy()->setTime(6, 0)) && $previousAttendance) {
+                    if ($firstCurrentPunch->lessThanOrEqualTo($dayStart->copy()->addMinutes($cutoffMinutes)) && $previousAttendance) {
                         return;
                     }
                 }
@@ -79,7 +102,7 @@ class AttendanceEngineService
                 if ($inLogs->isEmpty() && $outLogs->isNotEmpty()) {
                     $checkOutTime = Carbon::parse($outLogs->last()->punch_time);
 
-                    if ($checkOutTime->hour < 6) {
+                    if ($checkOutTime->diffInMinutes($checkOutTime->copy()->startOfDay()) < $cutoffMinutes) {
                         return;
                     }
 
@@ -128,6 +151,11 @@ class AttendanceEngineService
                 $checkOutLog = $hasTypedPunches
                     ? $outLogs->last()
                     : ($currentDayLogs->count() > 1 ? $currentDayLogs->last() : null);
+
+                // Untyped overnight shift: the check-out is the first punch after midnight (up to the cutoff).
+                if (! $hasTypedPunches && $nextDayEarlyLogs->isNotEmpty() && $currentDayLogs->isNotEmpty()) {
+                    $checkOutLog = $nextDayEarlyLogs->last();
+                }
                 $checkOutTime = $checkOutLog ? Carbon::parse($checkOutLog->punch_time) : null;
 
                 $checkInCandidates = $inLogs->isNotEmpty()
@@ -283,10 +311,12 @@ class AttendanceEngineService
             ->where('status', true)
             ->get()
             ->each(function (Employee $employee) use ($date, $companyId): void {
-                if (Attendance::query()
+                $existingRow = Attendance::query()
                     ->where('employee_id', $employee->id)
                     ->whereDate('work_date', $date)
-                    ->exists()) {
+                    ->first();
+
+                if ($existingRow) {
                     return;
                 }
 
@@ -317,6 +347,8 @@ class AttendanceEngineService
                     return;
                 }
 
+                $onLeave = $this->hasApprovedLeave($employee->id, $workDate);
+
                 Attendance::create([
                     'employee_id' => $employee->id,
                     'company_id' => $companyId,
@@ -326,12 +358,131 @@ class AttendanceEngineService
                     'overtime_minutes' => 0,
                     'early_leave_minutes' => 0,
                     'is_overnight' => (bool) ($shift && $shift->end_time < $shift->start_time),
-                    'status' => 'absent',
+                    'status' => $onLeave ? 'leave' : 'absent',
                     'source' => 'manual',
                     'attendance_type' => 'normal',
-                    'notes' => 'غائب لعدم وجود بصمة',
+                    'notes' => $onLeave ? 'إجازة معتمدة' : 'غائب لعدم وجود بصمة',
                 ]);
             });
+    }
+
+    private array $cutoffCache = [];
+
+    /** Minutes after midnight until which a punch still belongs to the previous work day. */
+    private function overnightBoundaryMinutes($shift): int
+    {
+        $toMinutes = function ($time): int {
+            $parts = explode(':', (string) $time);
+
+            return ((int) ($parts[0] ?? 0)) * 60 + (int) ($parts[1] ?? 0);
+        };
+
+        $start = $toMinutes($shift->start_time);
+        $end = $toMinutes($shift->end_time);
+        $buffer = max(0, (int) config('hr.overnight_buffer_minutes', 120));
+
+        // Never reach past the middle of the gap between shift end and the next start.
+        return $end + (int) min($buffer, max(0, ($start - $end) / 2));
+    }
+
+    /** End of the "belongs to previous day" window, in minutes after midnight. Default 06:00 (old behaviour). */
+    private function overnightCutoffMinutes(int $companyId): int
+    {
+        if (isset($this->cutoffCache[$companyId])) {
+            return $this->cutoffCache[$companyId];
+        }
+
+        $cutoff = 360;
+
+        Shift::query()
+            ->where('company_id', $companyId)
+            ->where('status', true)
+            ->get()
+            ->each(function (Shift $shift) use (&$cutoff): void {
+                if ($shift->start_time && $shift->end_time && $shift->end_time < $shift->start_time) {
+                    $cutoff = max($cutoff, $this->overnightBoundaryMinutes($shift));
+                }
+            });
+
+        return $this->cutoffCache[$companyId] = min($cutoff, 12 * 60);
+    }
+
+    /** Two taps within a few minutes count as one punch. */
+    private function collapseDuplicatePunches($logs)
+    {
+        $minGap = max(0, (int) config('hr.duplicate_punch_minutes', 5));
+        $kept = collect();
+
+        foreach ($logs->sortBy('punch_time')->values() as $log) {
+            $last = $kept->last();
+
+            if (
+                $last
+                && $this->fingerprintType($last) === $this->fingerprintType($log)
+                && Carbon::parse($last->punch_time)->diffInMinutes(Carbon::parse($log->punch_time)) < $minGap
+            ) {
+                continue;
+            }
+
+            $kept->push($log);
+        }
+
+        return $kept;
+    }
+
+    private function hasApprovedLeave(int $employeeId, Carbon $date): bool
+    {
+        return LeaveRequest::query()
+            ->withoutGlobalScopes()
+            ->where('employee_id', $employeeId)
+            ->where('status', 'approved')
+            ->where('leave_type', '!=', 'permission')
+            ->whereDate('start_date', '<=', $date->toDateString())
+            ->whereDate('end_date', '>=', $date->toDateString())
+            ->exists();
+    }
+
+    /**
+     * Re-evaluate the attendance rows of an employee after a leave request changed:
+     * approved leave turns a "no punch" absence into leave, and a cancelled/rejected one turns it back.
+     */
+    public function refreshLeaveDays(int $employeeId, Carbon $from, Carbon $to): void
+    {
+        $employee = Employee::query()->withoutGlobalScopes()->find($employeeId);
+
+        if (! $employee) {
+            return;
+        }
+
+        $today = now()->startOfDay();
+
+        foreach (CarbonPeriod::create($from->copy()->startOfDay(), $to->copy()->startOfDay()) as $date) {
+            if ($date->greaterThan($today)) {
+                break;
+            }
+
+            $row = Attendance::query()->withoutGlobalScopes()
+                ->where('employee_id', $employeeId)
+                ->whereDate('work_date', $date->toDateString())
+                ->first();
+            $onLeave = $this->hasApprovedLeave($employeeId, $date);
+
+            if ($onLeave) {
+                if ($row && $row->status === 'absent' && ! $row->check_in_time && ! $row->check_out_time) {
+                    $row->update(['status' => 'leave', 'notes' => 'إجازة معتمدة']);
+                } elseif (! $row && ! $this->isOfficialHoliday((int) $employee->company_id, $date) && $this->isEmployeeScheduledToWork($employee, $date)) {
+                    $shift = $this->scheduledShiftForDate($employee, $date);
+                    Attendance::create([
+                        'employee_id' => $employee->id, 'company_id' => $employee->company_id, 'shift_id' => $shift?->id,
+                        'work_date' => $date->toDateString(), 'late_minutes' => 0, 'overtime_minutes' => 0, 'early_leave_minutes' => 0,
+                        'is_overnight' => (bool) ($shift && $shift->end_time < $shift->start_time),
+                        'status' => 'leave', 'source' => 'manual', 'attendance_type' => 'normal', 'notes' => 'إجازة معتمدة',
+                    ]);
+                }
+            } elseif ($row && $row->status === 'leave' && ! $row->check_in_time && ! $row->check_out_time) {
+                $row->update(['status' => 'absent', 'notes' => 'غائب لعدم وجود بصمة']);
+            }
+        }
     }
 
     private function calculateLateMinutes(Carbon $checkInTime, $shift): int
@@ -542,8 +693,12 @@ class AttendanceEngineService
     {
         $shiftStart = Carbon::parse($referenceTime->toDateString().' '.$shift->start_time);
 
-        if ($shift?->end_time && $shift->end_time < $shift->start_time && $referenceTime->hour < 6) {
-            $shiftStart->subDay();
+        if ($shift?->end_time && $shift->end_time < $shift->start_time) {
+            $refMinutes = $referenceTime->hour * 60 + $referenceTime->minute;
+
+            if ($refMinutes < $this->overnightBoundaryMinutes($shift)) {
+                $shiftStart->subDay();
+            }
         }
 
         return $shiftStart;
@@ -677,7 +832,20 @@ class AttendanceEngineService
     private function isEmployeeScheduledToWork(Employee $employee, Carbon $date): bool
     {
         if ($employee->hasShiftSchedule()) {
-            return $employee->scheduledShiftForDate($date) !== null;
+            if ($employee->scheduledShiftForDate($date) !== null) {
+                return true;
+            }
+
+            if ($employee->hasWeeklyShiftSchedule()) {
+                return false;
+            }
+
+            // Only dated rows and this date has none: use the employee's main shift.
+            $mainDays = $employee->shift?->working_days ?: [
+                'saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday',
+            ];
+
+            return in_array(strtolower($date->englishDayOfWeek), $mainDays, true);
         }
 
         $workingDays = $employee->assignedShifts()

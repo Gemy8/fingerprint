@@ -22,15 +22,21 @@ class DatabaseSeeder extends Seeder
 
         
 
+        $password = env('SEED_ADMIN_PASSWORD') ?: Str::password(20);
+
         $admin = User::updateOrCreate(
-            ['email' => 'admin@gdwal.com'],
+            ['email' => env('SEED_ADMIN_EMAIL', 'admin@gdwal.com')],
             [
                 'name' => 'Admin',
-                'password' => Hash::make('Gemy#1987'),
+                'password' => Hash::make($password),
                 'company_id' => null,
                 'role' => 'super_admin',
             ],
         );
+
+        if (! env('SEED_ADMIN_PASSWORD')) {
+            $this->command?->warn('Generated super admin password (shown once): '.$password);
+        }
 
         $admin->syncRoles(['super_admin']);
         $admin->companies()->detach();

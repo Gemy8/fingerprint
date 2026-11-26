@@ -73,13 +73,17 @@ class AdminPanelProvider extends PanelProvider
         background-color: rgba(30, 41, 59, 0.86);
     }
 
+    /* Calm light-grey row highlight on hover. */
     .fi-ta-table tbody tr:hover td,
-    .fi-ta-table tbody tr:hover th,
-    .dark .fi-ta-table tbody tr:hover td,
-    .dark .fi-ta-table tbody tr:hover th {
-        background-color: inherit;
+    .fi-ta-table tbody tr:hover th {
+        background-color: rgb(243, 244, 246);
+        transition: background-color 120ms ease;
     }
 
+    .dark .fi-ta-table tbody tr:hover td,
+    .dark .fi-ta-table tbody tr:hover th {
+        background-color: rgb(55, 65, 81);
+    }
    
 </style>
 HTML),
@@ -111,3 +115,4 @@ HTML),
             ]);
     }
 }
+

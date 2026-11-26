@@ -101,11 +101,17 @@ class DepartmentCostReports extends Page implements HasForms
         $data = $this->form->getState();
         $company = Company::query()->findOrFail((int) $data['company_id']);
 
+        try {
         $this->run = app(PayrollService::class)->calculate(
             $company,
             Carbon::parse($data['period_start']),
             Carbon::parse($data['period_end']),
         );
+        } catch (\App\Exceptions\PayrollRunLockedException $e) {
+            \Filament\Notifications\Notification::make()->title('كشف مقفل')->body($e->getMessage())->danger()->send();
+
+            return;
+        }
 
         Notification::make()
             ->title('تم تحديث تقرير تكلفة الأقسام')

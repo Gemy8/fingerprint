@@ -231,7 +231,8 @@
         <div class="meta">
             {{ $run->company->name }} |
             {{ $run->period_start->format('Y-m-d') }} إلى {{ $run->period_end->format('Y-m-d') }} |
-            موظفون: {{ $summary['employees_count'] }}
+            موظفون: {{ $summary['employees_count'] }} |
+            الحالة: {{ \App\Models\PayrollRun::statusLabel($run->status) }}{{ $run->status === 'draft' ? ' (غير نهائي)' : '' }}
         </div>
         <button type="button" onclick="window.print()">طباعة</button>
         <button type="button" onclick="window.print()">حفظ PDF</button>

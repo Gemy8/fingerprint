@@ -10,6 +10,8 @@ Route::get('/', function () {
     return view('/welcome');
 });
 
+Route::get('/login', fn () => redirect()->route('filament.admin.auth.login'))->name('login');
+
 Route::middleware(['auth'])->group(function (): void {
     Route::get('/employees/import-template', function () {
         return Excel::download(new EmployeeImportTemplateExport(), 'employee-import-template.xlsx');

@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Employees\Concerns;
 
 use App\Models\Employee;
+use App\Models\EmployeeShiftSchedule;
+use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
 
 trait HandlesShiftAssignments
@@ -69,6 +71,20 @@ trait HandlesShiftAssignments
                     throw ValidationException::withMessages([
                         'dated_shift_schedule' => 'تم اختيار هذا التاريخ في وردية أخرى. يرجى اختيار تاريخ مختلف.',
                     ]);
+                }
+
+                $ranges = $datedSchedules->values();
+                foreach ($ranges as $i => $a) {
+                    foreach ($ranges->slice($i + 1) as $b) {
+                        if (EmployeeShiftSchedule::datedRangesOverlap(
+                            Carbon::parse($a['start_date']), filled($a['end_date']) ? Carbon::parse($a['end_date']) : null,
+                            Carbon::parse($b['start_date']), filled($b['end_date']) ? Carbon::parse($b['end_date']) : null,
+                        )) {
+                            throw ValidationException::withMessages([
+                                $mode === 'dated' ? 'dated_shift_schedule' : 'weekly_shift_schedule' => 'فى فترتين ورديات متداخلتين. عدّل التواريخ بحيث لا تتقاطع.',
+                            ]);
+                        }
+                    }
                 }
 
                 $duplicateDays = $mode === 'weekly' ? collect($this->shiftSchedule)->flatMap(fn (array $item) => $item['days'])

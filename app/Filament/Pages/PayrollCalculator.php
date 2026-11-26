@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HandlesPayrollApproval;
 use App\Filament\Concerns\HasPagePermission;
 use App\Models\Company;
 use App\Models\PayrollRun;
@@ -22,6 +23,7 @@ class PayrollCalculator extends Page implements HasForms
 {
     use InteractsWithForms;
     use HasPagePermission;
+    use HandlesPayrollApproval;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
     protected static UnitEnum|string|null $navigationGroup = 'التشغيل';
@@ -77,11 +79,23 @@ class PayrollCalculator extends Page implements HasForms
         $data = $this->form->getState();
         $company = Company::query()->findOrFail($data['company_id']);
 
+        try {
         $this->run = app(PayrollService::class)->calculate(
             $company,
             Carbon::parse($data['period_start']),
             Carbon::parse($data['period_end']),
         );
+        } catch (\App\Exceptions\PayrollRunLockedException $e) {
+            // Show the existing locked run (read-only) instead of leaving the page empty.
+            $this->run = PayrollRun::query()
+                ->with(['company', 'items.employee.department', 'items.employee.shift', 'items.employee.shifts'])
+                ->where('company_id', $company->id)
+                ->where('period', Carbon::parse($data['period_start'])->format('Y-m-d').'_'.Carbon::parse($data['period_end'])->format('Y-m-d'))
+                ->first();
+            \Filament\Notifications\Notification::make()->title('كشف مقفل')->body($e->getMessage())->danger()->send();
+
+            return;
+        }
 
         Notification::make()
             ->title('تم حساب كشف المرتبات')

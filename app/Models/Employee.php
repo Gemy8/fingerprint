@@ -104,9 +104,15 @@ class Employee extends Model
             ? $this->shiftSchedules
             : $this->shiftSchedules()->with('shift')->get();
 
+        // A dated row wins over weekly rows. An empty end date means "open-ended":
+        // it stays valid until another dated row starts. If several match,
+        // the one with the latest start date wins.
         $datedShift = $schedules
-            ->filter(fn (EmployeeShiftSchedule $schedule): bool => $schedule->start_date !== null)
-            ->first(fn (EmployeeShiftSchedule $schedule): bool => $date->betweenIncluded($schedule->start_date, $schedule->end_date ?? $schedule->start_date));
+            ->filter(fn (EmployeeShiftSchedule $schedule): bool => $schedule->start_date !== null
+                && $date->greaterThanOrEqualTo($schedule->start_date)
+                && ($schedule->end_date === null || $date->lessThanOrEqualTo($schedule->end_date)))
+            ->sortByDesc(fn (EmployeeShiftSchedule $schedule) => $schedule->start_date->timestamp)
+            ->first();
 
         if ($datedShift) {
             return $datedShift->shift;
@@ -116,6 +122,20 @@ class Employee extends Model
             ->filter(fn (EmployeeShiftSchedule $schedule): bool => $schedule->start_date === null)
             ->first(fn (EmployeeShiftSchedule $schedule): bool => in_array($day, $schedule->days ?? [], true))
             ?->shift;
+    }
+
+    /**
+     * True when the employee has weekly (day-name) schedule rows.
+     * With weekly rows, a day that is not listed is an off day. With only dated rows,
+     * days outside the dates fall back to the employee's main shift.
+     */
+    public function hasWeeklyShiftSchedule(): bool
+    {
+        $schedules = $this->relationLoaded('shiftSchedules')
+            ? $this->shiftSchedules
+            : $this->shiftSchedules()->get();
+
+        return $schedules->contains(fn (EmployeeShiftSchedule $schedule): bool => $schedule->start_date === null);
     }
 
     public function assignedShifts()

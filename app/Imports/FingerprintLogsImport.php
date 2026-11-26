@@ -66,6 +66,7 @@ class FingerprintLogsImport implements ToCollection
 
                 FingerprintLog::updateOrCreate(
                     [
+                        'company_id' => $this->companyId,
                         'punch_code' => $userCode,
                         'punch_time' => $punchTime,
                     ],

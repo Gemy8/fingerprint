@@ -2,71 +2,89 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Company;
+use App\Models\Device;
+use App\Services\DeviceAttendanceSyncService;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
-use App\Services\AttendanceEngineService;
-use App\Services\ZKTecoService;
-use App\Models\FingerprintLog;
+use Throwable;
 
 class SyncAttendanceCommand extends Command
 {
-    protected $signature = 'attendance:sync';
-    protected $description = 'Auto sync attendance from devices';
+    protected $signature = 'attendance:sync
+        {--company= : Only this company id}
+        {--device= : Only this device id}
+        {--days= : Only import punches from the last N days (default: config hr.sync_days_back)}';
 
-    public function handle()
+    protected $description = 'Pull punches from every active fingerprint device and process attendance (scheduled every 5 minutes).';
+
+    public function handle(DeviceAttendanceSyncService $sync): int
     {
-        $devices = [
-            [
-                'ip' => '192.168.1.201',
-                'port' => 4370,
-                'company_id' => 1,
-                'device_id' => 1,
-            ]
-        ];
+        $days = max(1, (int) ($this->option('days') ?: config('hr.sync_days_back', 3)));
+        $since = now()->subDays($days)->startOfDay();
+
+        $devices = Device::query()
+            ->withoutGlobalScopes()
+            ->where('status', true)
+            ->when($this->option('company'), fn ($q, $id) => $q->where('company_id', (int) $id))
+            ->when($this->option('device'), fn ($q, $id) => $q->whereKey((int) $id))
+            ->orderBy('id')
+            ->get();
+
+        if ($devices->isEmpty()) {
+            $this->warn('No active devices to sync.');
+
+            return self::SUCCESS;
+        }
+
+        $failed = 0;
 
         foreach ($devices as $device) {
+            $company = Company::query()->withoutGlobalScopes()->find($device->company_id);
 
-            $zk = new ZKTecoService();
+            if (! $company || ! $company->status || ! $company->isSubscriptionValid()) {
+                $this->line("Device #{$device->id}: skipped (company inactive or subscription expired).");
+                $this->record($device, 'skipped', 'الشركة غير نشطة أو الاشتراك منتهي');
 
-            if ($zk->connect($device['ip'], $device['port'])) {
+                continue;
+            }
 
-                $logs = $zk->getAttendanceLogs();
+            try {
+                $response = $sync->fetchDeviceLogs($device);
 
-                foreach ($logs as $log) {
+                if (! $response['ok']) {
+                    $failed++;
+                    $this->error("Device #{$device->id} ({$device->ip_address}): {$response['message']}");
+                    $this->record($device, 'failed', $response['message']);
 
-                    FingerprintLog::updateOrCreate(
-                        [
-                            'user_id' => $log['id'],
-                            'punch_time' => $log['timestamp'],
-                        ],
-                        [
-                            'company_id' => $device['company_id'],
-                            'device_id' => $device['device_id'],
-                            'type' => $this->normalizePunchType($log['type'] ?? null),
-                            'source' => 'device',
-                            'raw_data' => json_encode($log),
-                        ]
-                    );
+                    continue;
                 }
 
-                $zk->disconnect();
+                $logs = array_values(array_filter(
+                    $response['logs'],
+                    fn ($log): bool => filled($log['timestamp'] ?? null) && Carbon::parse($log['timestamp'])->greaterThanOrEqualTo($since)
+                ));
+
+                $result = $sync->syncDevice($device, $logs);
+                $this->info("Device #{$device->id}: {$result['imported']} punches, {$result['days']} day(s) processed.");
+                $this->record($device, 'ok', "{$result['imported']} بصمة");
+            } catch (Throwable $e) {
+                $failed++;
+                report($e);
+                $this->error("Device #{$device->id}: {$e->getMessage()}");
+                $this->record($device, 'failed', mb_substr($e->getMessage(), 0, 250));
             }
         }
 
-        // تشغيل الـ Engine
-        app(AttendanceEngineService::class)
-            ->processDaily(now()->toDateString(), 1);
-
-        $this->info('Attendance Synced Successfully');
+        return $failed > 0 && $failed === $devices->count() ? self::FAILURE : self::SUCCESS;
     }
 
-    private function normalizePunchType(mixed $type): string
+    private function record(Device $device, string $status, string $message): void
     {
-        $value = strtolower(trim((string) $type));
-
-        if (in_array($value, ['1', '2', '5', 'out', 'c/out', 'cout'], true)) {
-            return 'out';
-        }
-
-        return 'in';
+        $device->forceFill([
+            'last_synced_at' => now(),
+            'last_sync_status' => $status,
+            'last_sync_message' => $message,
+        ])->saveQuietly();
     }
 }

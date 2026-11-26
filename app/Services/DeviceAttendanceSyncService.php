@@ -10,7 +10,7 @@ class DeviceAttendanceSyncService
 {
     public function fetchDeviceLogs(Device $device): array
     {
-        $zk = new ZKTecoService();
+        $zk = app(ZKTecoService::class);
 
         if (! $zk->connect($device->ip_address, (int) ($device->port ?: 4370))) {
             return [
@@ -64,6 +64,7 @@ class DeviceAttendanceSyncService
 
             FingerprintLog::updateOrCreate(
                 [
+                    'company_id' => $device->company_id,
                     'punch_code' => $userCode,
                     'punch_time' => $punchTime,
                 ],

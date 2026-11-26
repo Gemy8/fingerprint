@@ -62,6 +62,10 @@ class OfficialHoliday extends Model
                 ->whereDate('period_end', '>=', $holidayDate)
                 ->get()
                 ->each(function (PayrollRun $run) use ($company): void {
+                    if ($run->status !== 'draft') {
+                        return;
+                    }
+
                     app(PayrollService::class)->calculate(
                         $company,
                         $run->period_start->copy(),

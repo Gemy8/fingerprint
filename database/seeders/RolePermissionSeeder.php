@@ -40,6 +40,8 @@ class RolePermissionSeeder extends Seeder
             'official_holidays.manage' => 'إدارة الإجازات الرسمية',
             'payroll.view' => 'عرض كشوف المرتبات',
             'payroll.calculate' => 'حساب كشف المرتبات',
+            'payroll.approve' => 'اعتماد وصرف كشف المرتبات',
+            'payroll.reopen' => 'إعادة فتح كشف مرتبات معتمد',
             'payroll_settings.manage' => 'إدارة إعدادات المرتبات',
             'adjustments.manage' => 'إدارة المكافآت والخصومات',
             'loans.manage' => 'إدارة السلف',
@@ -65,7 +67,7 @@ class RolePermissionSeeder extends Seeder
             'shifts.view', 'shifts.manage', 'devices.view', 'devices.manage', 'devices.sync',
             'attendance.view', 'attendance.manage', 'leave.view', 'leave.manage', 'leave.approve',
             'official_holidays.view', 'official_holidays.manage',
-            'payroll.view', 'payroll.calculate', 'payroll_settings.manage', 'adjustments.manage', 'loans.manage',
+            'payroll.view', 'payroll.calculate', 'payroll.approve', 'payroll.reopen', 'payroll_settings.manage', 'adjustments.manage', 'loans.manage',
             'users.view', 'users.manage',
         ]);
 
@@ -82,7 +84,7 @@ class RolePermissionSeeder extends Seeder
         ]);
 
         $viewer->syncPermissions([
-            'employees.view', 'attendance.view', 'leave.view', 'official_holidays.view', 'payroll.view', 'devices.view', 'companies.view',
+            'employees.view', 'attendance.view', 'leave.view', 'official_holidays.view', 'devices.view', 'companies.view',
         ]);
     }
 }

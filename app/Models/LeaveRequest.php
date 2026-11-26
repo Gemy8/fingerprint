@@ -42,6 +42,37 @@ class LeaveRequest extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // Keep attendance rows in sync: approved leave => status "leave", cancelled/rejected => back to "absent".
+        static::saved(function (LeaveRequest $leave): void {
+            if ($leave->leave_type === 'permission') {
+                return;
+            }
+
+            $ranges = [[$leave->start_date, $leave->end_date]];
+
+            if ($leave->wasChanged(['start_date', 'end_date'])) {
+                $ranges[] = [
+                    $leave->getOriginal('start_date') ?: $leave->start_date,
+                    $leave->getOriginal('end_date') ?: $leave->end_date,
+                ];
+            }
+
+            foreach ($ranges as [$from, $to]) {
+                app(\App\Services\AttendanceEngineService::class)
+                    ->refreshLeaveDays((int) $leave->employee_id, Carbon::parse($from), Carbon::parse($to));
+            }
+        });
+
+        static::deleted(function (LeaveRequest $leave): void {
+            if ($leave->leave_type !== 'permission') {
+                app(\App\Services\AttendanceEngineService::class)
+                    ->refreshLeaveDays((int) $leave->employee_id, Carbon::parse($leave->start_date), Carbon::parse($leave->end_date));
+            }
+        });
+    }
+
     public function company()
     {
         return $this->belongsTo(Company::class);

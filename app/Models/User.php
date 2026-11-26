@@ -54,21 +54,35 @@ class User extends Authenticatable implements FilamentUser
             return Company::query()->pluck('id')->all();
         }
 
-        $companyIds = $this->companies()
+        $companyIds = Company::whereSubscriptionValid($this->companies()
             ->where('companies.status', true)
-            ->wherePivot('is_active', true)
+            ->wherePivot('is_active', true))
             ->pluck('companies.id')
             ->all();
 
         if ($companyIds === [] && $this->company_id) {
-            return Company::query()
+            return Company::whereSubscriptionValid(Company::query()
+                ->withoutGlobalScopes()
                 ->whereKey($this->company_id)
-                ->where('status', true)
+                ->where('status', true), 'subscription_end')
                 ->pluck('id')
                 ->all();
         }
 
         return $companyIds;
+    }
+
+    /** True when the user belongs to at least one active company whose subscription has expired. */
+    private function hasExpiredCompany(): bool
+    {
+        $ids = $this->companies()->withoutGlobalScopes()->where('companies.status', true)->wherePivot('is_active', true)->pluck('companies.id')->all();
+
+        if ($ids === [] && $this->company_id) {
+            $ids = [$this->company_id];
+        }
+
+        return $ids !== [] && Company::query()->withoutGlobalScopes()->whereIn('id', $ids)->get()
+            ->contains(fn (Company $company): bool => ! $company->isSubscriptionValid());
     }
 
     public function canAccessPanel(Panel $panel): bool
@@ -87,7 +101,9 @@ class User extends Authenticatable implements FilamentUser
         }
 
         if ($this->activeCompanyIds() === []) {
-            return 'الشركة غير نشطة أو تم إيقاف عضويتك، يرجى مراجعة الدعم الفني.';
+            return $this->hasExpiredCompany()
+                ? 'انتهى اشتراك الشركة. يرجى التجديد أو مراجعة الدعم الفني.'
+                : 'الشركة غير نشطة أو تم إيقاف عضويتك، يرجى مراجعة الدعم الفني.';
         }
 
         return null;

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\PayrollRunLockedException;
 use App\Models\Attendance;
 use App\Models\Company;
 use App\Models\EmployeeLoan;
@@ -22,6 +23,16 @@ class PayrollService
     public function calculate(Company $company, Carbon $startDate, Carbon $endDate): PayrollRun
     {
         $period = $startDate->format('Y-m-d') . '_' . $endDate->format('Y-m-d');
+
+        $existingRun = PayrollRun::query()
+            ->withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('period', $period)
+            ->first();
+
+        if ($existingRun && $existingRun->status !== 'draft') {
+            throw new PayrollRunLockedException($period);
+        }
 
         return DB::transaction(function () use ($company, $startDate, $endDate, $period): PayrollRun {
             $run = PayrollRun::updateOrCreate(
@@ -112,9 +123,16 @@ class PayrollService
             })
             ->unique();
 
+        $unpaidLeaveDates = $this->approvedUnpaidLeaveDates($employee, $startDate, $endDate, $workDays);
+
         $absenceDays = $workDays
-            ->filter(function (Carbon $date) use ($attendances): bool {
+            ->filter(function (Carbon $date) use ($attendances, $unpaidLeaveDates): bool {
                 $attendance = $attendances->get($date->toDateString());
+
+                if ($attendance && $attendance->status === 'leave') {
+                    // Approved leave: paid leave is rejected below, unpaid leave costs a day.
+                    return $unpaidLeaveDates->contains($date->toDateString());
+                }
 
                 return ! $attendance || in_array($attendance->status, ['absent', 'rejected_leave', 'missing_check_in', 'missing_check_out'], true);
             })
@@ -122,8 +140,18 @@ class PayrollService
             ->reject(fn (Carbon $date): bool => $paidLeaveDates->contains($date->toDateString()))
             ->count();
 
-        $delayMinutes = (int) $attendances->sum('late_minutes');
-        $earlyLeaveMinutes = (int) $attendances->sum('early_leave_minutes');
+        $permissionMinutesByDate = $this->approvedPermissionMinutesByDate($approvedPaidLeaves);
+        $delayMinutes = 0;
+        $earlyLeaveMinutes = 0;
+        foreach ($attendances as $dateKey => $attendance) {
+            $covered = (int) ($permissionMinutesByDate[$dateKey] ?? 0);
+            $late = (int) $attendance->late_minutes;
+            $early = (int) $attendance->early_leave_minutes;
+            $coveredLate = min($late, $covered);
+            $coveredEarly = min($early, $covered - $coveredLate);
+            $delayMinutes += $late - $coveredLate;
+            $earlyLeaveMinutes += $early - $coveredEarly;
+        }
         $overtimeMinutes = (int) $attendances
             ->filter(fn (Attendance $attendance): bool => (bool) $attendance->overtime_approved_at)
             ->sum(fn (Attendance $attendance): int => (int) ($attendance->overtime_minutes ?? 0));
@@ -137,7 +165,7 @@ class PayrollService
         $netShiftHours = $this->shiftNetHours($shift);
         $dailyRate = $workDaysPerMonth > 0 ? $baseSalary / $workDaysPerMonth : 0;
         $hourlyRate = $netShiftHours > 0 ? $baseSalary / ($workDaysPerMonth * $netShiftHours) : 0;
-        $otRate = (float) ($employee->overtime_hour_rate ?: $hourlyRate);
+        $otRate = (float) $employee->overtime_hour_rate > 0 ? (float) $employee->overtime_hour_rate : (float) $hourlyRate;
 
         $adjustments = $this->employeeAdjustments($employee, $startDate, $endDate);
         $bonus = (float) ($employee->monthly_bonus ?? 0) + (float) $adjustments['monthly_bonus'];
@@ -235,6 +263,24 @@ class PayrollService
         return ($earlyLeaveMinutes / 60) * $hourlyRate * (float) $settings->early_leave_multiplier;
     }
 
+    /**
+     * Dates covered by an approved UNPAID full-day leave (not a permission). Such days stay deducted as absence.
+     */
+    private function approvedUnpaidLeaveDates(Employee $employee, Carbon $startDate, Carbon $endDate, Collection $workDays): Collection
+    {
+        return LeaveRequest::query()
+            ->where('employee_id', $employee->id)
+            ->where('status', 'approved')
+            ->where('is_paid', false)
+            ->where('leave_type', '!=', 'permission')
+            ->whereDate('start_date', '<=', $endDate->toDateString())
+            ->whereDate('end_date', '>=', $startDate->toDateString())
+            ->get()
+            ->flatMap(fn (LeaveRequest $leave): array => $leave->coveredDates()->all())
+            ->unique()
+            ->values();
+    }
+
     private function approvedPaidLeaves(Employee $employee, Carbon $startDate, Carbon $endDate): Collection
     {
         return LeaveRequest::query()
@@ -244,6 +290,29 @@ class PayrollService
             ->whereDate('start_date', '<=', $endDate->toDateString())
             ->whereDate('end_date', '>=', $startDate->toDateString())
             ->get();
+    }
+
+    /**
+     * Minutes covered by approved paid permissions (إذن), keyed by Y-m-d.
+     */
+    private function approvedPermissionMinutesByDate(Collection $approvedPaidLeaves): array
+    {
+        $result = [];
+
+        foreach ($approvedPaidLeaves->filter(fn (LeaveRequest $leave): bool => $leave->leave_type === 'permission') as $leave) {
+            $minutes = (int) $leave->minutes_count;
+
+            if ($minutes <= 0 && $leave->start_time && $leave->end_time) {
+                $minutes = max(0, Carbon::parse($leave->start_time)->diffInMinutes(Carbon::parse($leave->end_time), false));
+            }
+
+            foreach (CarbonPeriod::create($leave->start_date, $leave->end_date) as $date) {
+                $key = $date->toDateString();
+                $result[$key] = ($result[$key] ?? 0) + $minutes;
+            }
+        }
+
+        return $result;
     }
 
     private function officialHolidayDates(int $companyId, Carbon $startDate, Carbon $endDate): Collection
@@ -290,17 +359,25 @@ class PayrollService
         foreach ($loans as $loan) {
             $eligibleMonths = max(0, $loan->start_date->copy()->startOfMonth()->diffInMonths($periodEnd->copy()->startOfMonth()) + 1);
             $maxInstallments = min((int) $loan->installment_months, $eligibleMonths);
-            $deductedCount = LoanDeduction::query()
-                ->where('employee_loan_id', $loan->id)
-                ->when($run, fn ($q) => $q->where('payroll_run_id', '!=', $run->id))
-                ->count();
+            // Only installments of approved/paid payrolls count as really deducted.
+            // Installments sitting in a draft (or a reopened) payroll are recreated on every recalculation.
+            $committed = LoanDeduction::query()
+                ->join('payroll_runs', 'payroll_runs.id', '=', 'loan_deductions.payroll_run_id')
+                ->where('loan_deductions.employee_loan_id', $loan->id)
+                ->whereIn('payroll_runs.status', PayrollRun::COMMITTED_STATUSES)
+                ->when($run, fn ($q) => $q->where('loan_deductions.payroll_run_id', '!=', $run->id))
+                ->selectRaw('count(*) as cnt, coalesce(sum(loan_deductions.amount), 0) as total')
+                ->first();
+            $deductedCount = (int) ($committed->cnt ?? 0);
+            $remaining = round((float) $loan->amount - (float) ($committed->total ?? 0), 2);
 
-            if ($deductedCount >= $maxInstallments) {
+            if ($deductedCount >= $maxInstallments || $remaining <= 0) {
                 continue;
             }
 
             $nextInstallmentNo = $deductedCount + 1;
-            $amount = (float) $loan->monthly_installment;
+            // The last installment never exceeds what is still owed.
+            $amount = min((float) $loan->monthly_installment, $remaining);
             $total += $amount;
             $rows[] = [
                 'loan_id' => $loan->id,

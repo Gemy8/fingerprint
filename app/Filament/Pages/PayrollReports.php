@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HandlesPayrollApproval;
 use App\Filament\Concerns\HasPagePermission;
 use App\Filament\Concerns\ResolvesCompanyField;
 use App\Models\Company;
@@ -27,6 +28,7 @@ use UnitEnum;
 class PayrollReports extends Page implements HasForms
 {
     use HasPagePermission;
+    use HandlesPayrollApproval;
     use InteractsWithForms;
     use ResolvesCompanyField;
 
@@ -137,11 +139,17 @@ class PayrollReports extends Page implements HasForms
         $data = $this->form->getState();
         $company = Company::query()->findOrFail((int) $data['company_id']);
 
+        try {
         $this->run = app(PayrollService::class)->calculate(
             $company,
             Carbon::parse($data['period_start']),
             Carbon::parse($data['period_end']),
         );
+        } catch (\App\Exceptions\PayrollRunLockedException $e) {
+            \Filament\Notifications\Notification::make()->title('كشف مقفل')->body($e->getMessage())->danger()->send();
+
+            return;
+        }
 
         Notification::make()
             ->title('تم تحديث تقرير المرتبات')
