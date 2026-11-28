@@ -189,7 +189,7 @@
         {{ $this->form }}
 
         <div class="border-t border-gray-200 pt-6 dark:border-gray-700" style="margin-top: 18px !important;">
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3" style="display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; white-space: nowrap; overflow-x: auto;">
                 <x-filament::button
                     type="submit"
                     icon="{{ $importPreview ? 'heroicon-m-check' : 'heroicon-m-arrow-up-tray' }}"

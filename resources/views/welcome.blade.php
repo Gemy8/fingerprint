@@ -1,212 +1,225 @@
 <!DOCTYPE html>
-<html lang="en" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
 
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="{{ asset('assets-welcome/vendor/bootstrap/css/bootstrap.rtl.min.css') }}">
-  <link rel="stylesheet" href="{{ asset('assets-welcome/css/style.css') }}">
-  <link rel="stylesheet" href="{{ asset('assets-welcome/vendor/bootstrap/') }}">
-  <link rel="stylesheet" href="{{ asset('assets-welcome/vendor/bootstrap-icons/bootstrap-icons.css') }}">
-  <link rel="stylesheet" href="{{ asset('assets-welcome/vendor/swiper/swiper-bundle.min.css') }}">
-  <link rel="stylesheet" href="{{ asset('assets-welcome/vendor/aos/aos.css') }}">
-  <link rel="icon" type="image/png" href="{{ asset('images/favicon.png') }}">
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200;300;400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
-  <title>بصمة</title>
-  <meta name="description" content="نظام إدارة الحضور والانصراف">
-  <meta name="keywords" content="حضور وانصراف، نظام، بصمة">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="بصمة">
-  <meta property="og:description" content="نظام إدارة الحضور والانصراف">
-  <meta property="og:image" content="https://fingerprint.gdwal.com/images/logo-share-wide.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <link rel="apple-touch-icon" sizes="180x180" href="images/icons/icon-180.png">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="بصمة">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="manifest" href="/manifest.json">
-
-
-
-  <meta property="og:url" content="{{ url('/') }}">
-  <meta property="og:site_name" content="بصمة">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>بصمة | Basma</title>
+    <link rel="stylesheet" href="{{ asset('assets-welcome/css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&family=Sniglet:wght@400;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
+    
 </head>
 
 <body>
-  <nav id="header" class="navbar navbar-expand-lg  fixed-top">
-    <div class="container-fluid">
-      <div class="navbar-brand" href="#">
-        <img src="{{ asset('assets-welcome/img/logo.png') }}" alt="Bootstrap" width="30" height="24">
-      </div>
-      <button class="navbar-toggler collapsed d-flex d-lg-none flex-column justify-content-around" type="button"
-        data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
-        aria-expanded="false" aria-label="Toggle navigation">
-        <span class="toggler-icon top-bar"></span>
-        <span class="toggler-icon middle-bar"></span>
-        <span class="toggler-icon bottom-bar"></span>
-
-      </button>
-      <div class="collapse navbar-collapse" id="navbarSupportedContent">
-        <ul class="navbar-nav ml-auto mb-2 mb-lg-0">
-          <li class="nav-item">
-            <a class="nav-link active" aria-current="page" href="#">الرئيسية</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link active" aria-current="page" href="#services">عن البرنامج</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link active" aria-current="page" href="#footer">أتصل بنا</a>
-          </li>
-          <li class="nav-item button">
-            <a class="nav-link" href="{{ url('/admin') }}">
-                تسجيل الدخول
+    <header>
+        <div class="wrap bar">
+            <a class="logo" href="#top" aria-label="Basma - الصفحة الرئيسية">
+                <span class="logo-ar-light">
+                    <img src="{{ asset('assets-welcome/images/logo.png') }}" alt="بصمة">
+                </span>
+                <span class="logo-ar-dark">
+                    <img src="{{ asset('assets-welcome/images/logo-dark.png') }}" alt="بصمة">
+                </span>
+                <span class="logo-en-light">
+                    <img src="{{ asset('assets-welcome/images/logo-en.png') }}" alt="Basma">
+                </span>
+                <span class="logo-en-dark">
+                    <img src="{{ asset('assets-welcome/images/logo-en-dark.png') }}" alt="Basma">
+                </span>
             </a>
-          </li>
-
-        </ul>
-      </div>
-    </div>
-  </nav>
-
-  <div id="carouselExampleAutoplaying" class="carousel slide" data-bs-ride="carousel">
-    <div class="carousel-inner">
-      <div class="carousel-item slide1 active ">
-        <div class="slider">
-          <img src="{{ asset('assets-welcome/img/hero.png') }}" alt="Slider Image" data-aos="zoom-in">
-          <h3>نظام ذكي لإدارة  </h3>
-          <h4>الحضور والانصراف والرواتب</h4>
+            <nav><a href="#features"><span class="ar">المميزات</span><span class="en">Features</span></a><a
+                    href="#how"><span class="ar">كيف يعمل</span><span class="en">How it works</span></a><a
+                    href="#start"><span class="ar">ابدأ الآن</span><span class="en">Get started</span></a></nav>
+            <div class="tools"><button class="ic" id="lang">EN</button><button class="ic" id="theme"
+                    aria-label="theme"><i class="fa-solid fa-sun" style="color: #FFD43B;"></i></button>
+                <a class="btn" href="{{ url('admin') }}" target="_blank" rel="noopener"><span
+                        class="ar">تسجيل الدخول</span><span class="en">Log in</span></a>
+            </div>
         </div>
-      </div>
-    </div>
-  </div>
-  <main>
+    </header>
 
-    <!-- ======= Services Section ======= -->
-    <section class="services" id="services">
-      <div class="section-title mb-4" >
-        <h3> تحكم كامل في حضور الموظفين من أول بصمة لحد احتساب الساعات والخصومات، بدقة عالية وبدون تدخل يدوي مرهق.</h3>
-      </div>
-      <div class="row">
-        <div class="col-lg-4 col-md-6">
-          <div class="icon-box" >
-            <div class="icon"><i class="bi bi-bookmark-x-fill" style="color: #DB504A;"></i></div>
-            <h4 class="title">المشاكل اللي بيحلها</h4>
-            <p class="description">- تقليل أخطاء التسجيل اليدوي<br> 
-- تسريع استخراج الحضور والانصراف<br>
-- حساب التأخير والانصراف المبكر والأوفر تايم بدقة<br>
-- التعامل مع الشفتات الليلية والمعقدة تلقائياً<br>
-- معالجة حالات غياب البصمة أو نقصها بشكل منظم</p>
-          </div>
-        </div>
-        <div class="col-lg-4 col-md-6 mt-5 mt-md-0">
-          <div class="icon-box"  >
-            <div class="icon"><i class="bi bi-bookmark-dash-fill" style="color: #5c4aff;"></i></div>
-            <h4 class="title"> المميزات</h4>
-            <p class="description">- معالجة تلقائية لبصمات الموظفين يوميًا<br>
-- ربط كل موظف بالشفت المناسب بشكل ذكي<br>
-- دعم الشفتات التي تمتد لليوم التالي<br>
-- احتساب `التاخير` و`الخروج المبكر` و`الاضافى`<br>
-- تطبيق فترات السماح حسب إعدادات الشركة<br>
-- التعرف على حالات `عدم وجود بصمة الدخول والخروج تلقائيا`<br>
-- دعم تعدد الشركات والموظفين والشفتات<br>
-- تحديث سجلات الحضور بشكل مباشر ودقيق</p>
-          </div>
+    <main id="top">
+        <div class="wrap hero">
+            <div>
+                <h1><span class="ar">إدارة الحضور والانصراف <b>بالبصمة</b> بكل سهولة</span><span class="en">Manage
+                        attendance with <b>fingerprint</b> made simple</span></h1>
+                <p><span class="ar">برنامج بصمة يسجّل حضور موظفيك بدقة وأمان، ويعطيك تقارير فورية تساعدك على اتخاذ
+                        القرار.</span><span class="en">Basma records your staff attendance accurately and securely, with
+                        instant reports to help you decide.</span></p>
+                <div class="cta"><a class="btn" href="{{ url('admin') }}" target="_blank"
+                        rel="noopener"><span class="ar">ادخل إلى البرنامج</span><span class="en">Open the
+                            app</span></a><a class="btn alt" href="tel:+201228448050"><span class="ar"> اتصل
+                            بنا</span><span class="en">Call US</span></a></div>
+            </div>
+            <div class="card-hero">
+                <div class="fp"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5"
+                        stroke-linecap="round">
+                        <path
+                            d="M10 20a14 14 0 0 1 28 0M14 26a10 10 0 0 1 20 0v6M24 22v14c0 3-1 5-3 7M30 28v6c0 4-1 7-3 10M18 30v3c0 3-1 6-2 8" />
+                    </svg></div><span class="ok"><span class="ar">✓ تم تسجيل الحضور</span><span class="en">✓ Attendance
+                        recorded</span></span>
+            </div>
         </div>
 
-        <div class="col-lg-4 col-md-6 mt-5 mt-lg-0 ">
-          <div class="icon-box" >
-            <div class="icon"><i class="bi bi-bookmark-check-fill" style="color: #73ce78;"></i></div>
-            <h4 class="title"> النتيجة</h4>
-            <p class="description">- دقة أعلى في البيانات<br>
-- وقت أقل في المراجعة اليدوية<br>
-- تقارير أوضح لإدارة الموارد البشرية<br>
-- قرارات أسرع مبنية على بيانات موثوقة</p>
-          </div>
-        </div>
+        <section id="features">
+            <div class="wrap">
+                <h2><span class="ar">مميزات البرنامج</span><span class="en">Features</span></h2>
+                <p class="sub"><span class="ar">كل ما تحتاجه لمتابعة الحضور في مكان واحد</span><span
+                        class="en">Everything you need to track attendance in one place</span></p>
+                <div class="grid">
+                    <div class="card">
+                        <div class="e"><i class="fa-solid fa-podcast" style="color: rgb(107, 204, 120);"></i></div>
+                        <h3><span class="ar">تسجيل بالبصمة</span><span class="en">Fingerprint check-in</span></h3>
+                        <p><span class="ar">حضور وانصراف دقيق بدون تلاعب.</span><span class="en">Accurate check-in and
+                                check-out, tamper-proof.</span></p>
+                    </div>
+                    <div class="card">
+                        <div class="e"><i class="fa-solid fa-chart-column" style="color: rgb(226, 214, 40);"></i></div>
+                        <h3><span class="ar">تقارير فورية</span><span class="en">Instant reports</span></h3>
+                        <p><span class="ar">تقارير يومية وشهرية جاهزة للطباعة.</span><span class="en">Daily and monthly
+                                reports ready to print.</span></p>
+                    </div>
+                    <div class="card">
+                        <div class="e"><i class="fa-solid fa-arrow-trend-up" style="color: rgb(189, 94, 94);"></i></div>
+                        <h3><span class="ar">متابعة التأخير</span><span class="en">Lateness tracking</span></h3>
+                        <p><span class="ar">حساب التأخير والإضافي تلقائيًا.</span><span class="en">Automatic lateness
+                                and overtime calculation.</span></p>
+                    </div>
+                    <div class="card">
+                        <div class="e"><i class="fa-solid fa-calculator" style="color: rgb(202, 108, 186);"></i></div>
+                        <h3><span class="ar"> حساب المرتبات</span><span class="en">Payroll Calculation</span></h3>
+                        <p><span class="ar">احسب الرواتب بضغطة زر</span><span class="en">Calculate Payroll in Just One
+                                Click.</span></p>
+                    </div>
+                    <div class="card">
+                        <div class="e"><i class="fa-solid fa-shield-halved" style="color: rgb(93, 93, 219);"></i></div>
+                        <h3><span class="ar">أمان عالٍ</span><span class="en">Strong security</span></h3>
+                        <p><span class="ar">بياناتك محمية وصلاحيات مخصصة.</span><span class="en">Your data is protected
+                                with custom permissions.</span></p>
+                    </div>
+                    <div class="card">
+                        <div class="e"><i class="fa-solid fa-tablet-screen-button" style="color: coral;"></i></div>
+                        <h3><span class="ar">يعمل على كل الأجهزة</span><span class="en">Works on any device</span></h3>
+                        <p><span class="ar">من الكمبيوتر أو الموبايل في أي وقت.</span><span class="en">From desktop or
+                                mobile, anytime.</span></p>
+                    </div>
 
-      </div>
-    </section>
-    <!-- End Services Section -->
+                </div>
+            </div>
+        </section>
 
-        <!-- ======= About Section ======= -->
-    <section class="about" id="about">
-      
-      <div class="row d-flex">
-        <img src="{{ asset('assets-welcome/img/about.png') }}" alt="" class="order-1 col-md-3 ">
-        <h3 class="col-md-8 order-2 p-5" >لوحة تحكم سهلة الاستخدام ومتوافقة مع جميع الاجهزة وتدعم الوضع الليلى  </h3>
+        <section id="how">
+            <div class="wrap">
+                <h2><span class="ar">كيف يعمل؟</span><span class="en">How it works</span></h2>
+                <p class="sub"><span class="ar">ثلاث خطوات بسيطة</span><span class="en">Three simple steps</span></p>
+                <div class="grid">
+                    <div class="card">
+                        <div class="num">1</div>
+                        <h3><span class="ar">سجّل الدخول</span><span class="en">Log in</span></h3>
+                        <p><span class="ar">ادخل إلى حسابك من الرابط الرسمي.</span><span class="en">Sign in to your
+                                account from the official link.</span></p>
+                    </div>
+                    <div class="card">
+                        <div class="num">2</div>
+                        <h3><span class="ar">أضف الموظفين</span><span class="en">Add employees</span></h3>
+                        <p><span class="ar">سجّل بيانات الموظفين وبصماتهم.</span><span class="en">Register employees and
+                                their fingerprints.</span></p>
+                    </div>
+                    <div class="card">
+                        <div class="num">3</div>
+                        <h3><span class="ar">تابع التقارير</span><span class="en">Follow reports</span></h3>
+                        <p><span class="ar">راجع الحضور والانصراف لحظة بلحظة.</span><span class="en">Review attendance
+                                moment by moment.</span></p>
+                    </div>
+                </div>
+            </div>
+        </section>
 
-      </div>
-    </section>
-    <!-- End About Section -->
+        <section id="start">
+            <div class="wrap">
+                <div class="final">
+                    <h2><span class="ar">جاهز تبدأ؟</span><span class="en">Ready to start?</span></h2>
+                    <p><span class="ar">سجّل الدخول الآن وابدأ إدارة الحضور بذكاء.</span><span class="en">Log in now and
+                            start managing attendance smartly.</span></p>
+                    <a class="btn" href="https://fingerprint.gdwal.com" target="_blank" rel="noopener"><span
+                            class="ar">تسجيل الدخول</span><span class="en">Log in</span></a>
+                </div>
+            </div>
+        </section>
+    </main>
+    <footer><span class="ar">© 2026 برنامج بصمة. جميع الحقوق محفوظة.</span><span class="en">© 2026 Basma. All rights
+            reserved.</span></footer>
 
+    <script>
+        (() => {
+            const html = document.documentElement;
+            const languageButton = document.getElementById('lang');
+            const themeButton = document.getElementById('theme');
 
-  </main>
+            const storage = {
+                get(key) {
+                    try { return localStorage.getItem(key); }
+                    catch (error) { return null; }
+                },
+                set(key, value) {
+                    try { localStorage.setItem(key, value); }
+                    catch (error) { /* التخزين غير متاح؛ يستمر الموقع بشكل طبيعي */ }
+                }
+            };
 
-  <footer id="footer" class="pb-0">
-    <div class="row  text-center">
-    <div class="col-12 col-md-12 pb-5 text-start">
-        <img src="{{ asset('assets-welcome/img/footer.png') }}" alt="Footer Image">
-        <p>
-            نظام حضور وانصراف ذكي يختصر الوقت، يقلل الأخطاء، ويمنحك تحكمًا كاملًا في كل دقيقة عمل.
-        </p>
-    </div>
+            function setLanguage(language) {
+                const currentLanguage = language === 'en' ? 'en' : 'ar';
+                html.lang = currentLanguage;
+                html.dir = currentLanguage === 'ar' ? 'rtl' : 'ltr';
+                languageButton.textContent = currentLanguage === 'ar' ? 'EN' : 'عربي';
+                document.title = currentLanguage === 'ar'
+                    ? 'بصمة | لإدارة الحضور والانصراف'
+                    : 'Basma | Attendance Management';
+                storage.set('lang', currentLanguage);
+            }
 
-    <div class="col-12 col-md-6 mb-2">
-        <h5>روابط مفيدة</h5>
-        <ul class="nav flex-column">
-            <li class="nav-item mb-2"><a href="#" class="nav-link p-0">الرئيسية</a></li>
-            <li class="nav-item mb-2"><a href="#services" class="nav-link p-0">عن البرنامج</a></li>
-            <li class="nav-item mb-2"><a href="#footer" class="nav-link p-0">اتصل بنا</a></li>
-        </ul>
-    </div>
+            function setTheme(theme) {
+                const currentTheme = theme === 'dark' ? 'dark' : 'light';
+                html.dataset.theme = currentTheme;
 
-    <div class="col-12 col-md-4 mb-2">
-        <h5>الإيميل</h5>
-        <a href="mailto:gemo.phone@gmail.com">gemo.phone@gmail.com</a>
+                themeButton.innerHTML = currentTheme === 'dark'
+                    ? '<i class="fa-solid fa-sun" style="color: #FFD43B;" aria-hidden="true"></i>'
+                    : '<i class="fa-solid fa-moon" style="color: #2196F3;" aria-hidden="true"></i>';
 
-        <br><br>
+                themeButton.setAttribute(
+                    'aria-label',
+                    currentTheme === 'dark' ? 'تفعيل الوضع النهاري' : 'تفعيل الوضع الليلي'
+                );
+                storage.set('theme', currentTheme);
+            }
 
-        <h5>اتصل بنا</h5>
-        <a href="tel:01228448050">01228448050</a>
-    </div>
-    </div>
-    <div class=" footer-bottom text-center border-top py-2 ">
-      &copy; Copyright <strong><span><a href="https://www.gdwal.com/">GDWAL</a></span></strong>. All Rights Reserved
-    </div>
-  </footer>
-  <script src="{{ asset('assets-welcome/vendor/swiper/swiper-bundle.js') }}"></script>
-  <script src="{{ asset('assets-welcome/vendor/aos/aos.js') }}"></script>
-  <script src="{{ asset('assets-welcome/js/main.js') }}"></script>
-  <script src="{{ asset('assets-welcome/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+            // استعادة تفضيلات المستخدم عند فتح الصفحة
+            setLanguage(storage.get('lang') === 'en' ? 'en' : 'ar');
+            setTheme(storage.get('theme') === 'dark' ? 'dark' : 'light');
 
-  <script>
-    AOS.init();
-  </script>
-  <script>
-    const navEl = document.querySelector('.navbar');
-    window.addEventListener('scroll', () => {
-      if (window.scrollY >= 100) {
-        navEl.classList.add('navbar-scrolled')
-      } else {
-        navEl.classList.remove('navbar-scrolled')
-      }
-    })
-  </script>
-  <script>
-    // Add an event listener to close the navbar menu when a link is clicked
-    document.querySelectorAll('.navbar-nav > .nav-item > .nav-link').forEach(item => {
-      item.addEventListener('click', () => {
-        if (window.innerWidth < 992) { // Collapse only on mobile view
-          const navbarCollapse = document.querySelector('.navbar-collapse');
-          if (navbarCollapse.classList.contains('show')) {
-            navbarCollapse.classList.remove('show');
-          }
-        }
-      });
-    });
-  </script>
+            languageButton.addEventListener('click', () => {
+                setLanguage(html.lang === 'ar' ? 'en' : 'ar');
+            });
 
+            themeButton.addEventListener('click', () => {
+                setTheme(html.dataset.theme === 'dark' ? 'light' : 'dark');
+            });
+        })();
+    </script>
+    <!-- Floating WhatsApp Button -->
+<a href="https://wa.me/201228448050"
+   class="whatsapp-float"
+   target="_blank"
+   rel="noopener noreferrer"
+   aria-label="Contact us on WhatsApp"
+   title="تواصل معنا عبر واتساب">
+
+    <i class="fa-brands fa-whatsapp"></i>
+
+</a>
 </body>
 
 </html>
+

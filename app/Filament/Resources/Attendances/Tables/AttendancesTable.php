@@ -27,9 +27,10 @@ class AttendancesTable
                     ->date('Y-m-d')
                     ->sortable(),
 
-                TextColumn::make('employee.employee_code')
-                    ->label('الكود')
-                    ->searchable(),
+                TextColumn::make('employee.biometric_code')
+                    ->label('كود البصمة')
+                    ->searchable()
+                    ->placeholder('-'),
 
                 TextColumn::make('employee.name')
                     ->label('الموظف')
@@ -59,17 +60,19 @@ class AttendancesTable
                     ->placeholder('-'),
 
                 TextColumn::make('late_minutes')
-                    ->label('التأخير'),
+                    ->label('التأخير')
+                    ->formatStateUsing(fn ($state): string => self::formatMinutesAsTimeOrDash($state))
+                    ->placeholder('-'),
 
                 TextColumn::make('early_leave_minutes')
                     ->label('الخروج المبكر')
-                    ->formatStateUsing(fn ($state): string => self::formatMinutesAsTime($state))
-                    ->placeholder('00:00'),
+                    ->formatStateUsing(fn ($state): string => self::formatMinutesAsTimeOrDash($state))
+                    ->placeholder('-'),
 
                 TextColumn::make('overtime_minutes')
                     ->label('دقائق إضافية')
-                    ->formatStateUsing(fn ($state): string => self::formatMinutesAsTime($state))
-                    ->placeholder('00:00'),
+                    ->formatStateUsing(fn ($state): string => self::formatMinutesAsTimeOrDash($state))
+                    ->placeholder('-'),
 
                 TextColumn::make('status')
                     ->label('الحالة')
@@ -244,7 +247,28 @@ class AttendancesTable
             };
         }
 
+        $note = trim((string) ($record->notes ?? ''));
+        if ($note === 'مختلفة' || str_starts_with($note, 'وردية مختلفة')) {
+            $badges[] = ['label' => 'وردية مختلفة', 'bg' => '#ffedd5', 'fg' => '#c2410c'];
+        }
+
         return $badges;
+    }
+
+    private static function formatNote(?string $state): ?string
+    {
+        $state = trim((string) $state);
+
+        if ($state === '') {
+            return null;
+        }
+
+        // "غائب لعدم وجود بصمة" and "تم إنشاؤه تلقائيًا لعدم وجود بصمة" both read as a plain absence.
+        if (str_contains($state, 'لعدم وجود بصمة')) {
+            return 'غائب';
+        }
+
+        return $state;
     }
 
     private static function formatDecimalHoursAsTime($state): string
@@ -258,6 +282,13 @@ class AttendancesTable
         return self::formatMinutesAsTime($minutes);
     }
 
+    private static function formatMinutesAsTimeOrDash($state): string
+    {
+        $minutes = max(0, (int) round((float) ($state ?? 0)));
+
+        return $minutes === 0 ? '-' : self::formatMinutesAsTime($minutes);
+    }
+
     private static function formatMinutesAsTime($state): string
     {
         $minutes = max(0, (int) round((float) ($state ?? 0)));
@@ -265,3 +296,4 @@ class AttendancesTable
         return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 }
+

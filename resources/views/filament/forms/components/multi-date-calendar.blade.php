@@ -6,19 +6,27 @@
 <x-dynamic-component :component="$fieldWrapperView" :field="$field">
     <style>
         .employee-date-calendar { border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; padding: 16px; direction: rtl; }
-        .employee-date-calendar__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-        .employee-date-calendar__title { margin: 0; color: #172554; font-size: 1rem; font-weight: 700; }
-        .employee-date-calendar__nav { border: 0; border-radius: 8px; background: #f1f5f9; color: #334155; cursor: pointer; font: inherit; font-size: .8125rem; font-weight: 600; padding: 8px 12px; }
-        .employee-date-calendar__nav:hover { background: #e2e8f0; }
-        .employee-date-calendar__weekdays, .employee-date-calendar__days { display: grid; gap: 6px; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
-        .employee-date-calendar__weekdays { color: #64748b; font-size: .75rem; font-weight: 700; margin-bottom: 6px; }
-        .employee-date-calendar__weekday { padding: 7px 0; }
-        .employee-date-calendar__blank, .employee-date-calendar__day { aspect-ratio: 1; min-height: 36px; }
-        .employee-date-calendar__day { align-items: center; background: #f8fafc; border: 1px solid transparent; border-radius: 9px; color: #334155; cursor: pointer; display: flex; font: inherit; font-size: .875rem; font-weight: 600; justify-content: center; transition: background .15s, border-color .15s, color .15s; width: 100%; }
-        .employee-date-calendar__day:hover { border-color: #93c5fd; background: #eff6ff; }
-        .employee-date-calendar__day.is-selected { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 2px 5px rgb(37 99 235 / 30%); }
-        .employee-date-calendar__summary { color: #64748b; font-size: .75rem; margin: 14px 0 0; }
-        @media (max-width: 640px) { .employee-date-calendar { padding: 12px; } .employee-date-calendar__nav { padding: 7px 8px; } .employee-date-calendar__weekdays { font-size: .625rem; } .employee-date-calendar__day { font-size: .75rem; min-height: 30px; } }
+        .employee-date-calendar, .employee-date-calendar * { box-sizing: border-box; }
+        .employee-date-calendar .employee-date-calendar__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+        .employee-date-calendar .employee-date-calendar__title { margin: 0; color: #172554; font-size: 1rem; font-weight: 700; text-align: center; }
+        .employee-date-calendar .employee-date-calendar__nav { border: 0; border-radius: 10px; background: #f1f5f9; color: #334155; cursor: pointer; font: inherit; font-size: .8125rem; font-weight: 600; line-height: 1.2; padding: 8px 12px; }
+        .employee-date-calendar .employee-date-calendar__nav:hover { background: #e2e8f0; }
+        .employee-date-calendar .employee-date-calendar__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-flow: row; gap: 6px; align-items: stretch; justify-items: stretch; }
+        .employee-date-calendar .employee-date-calendar__grid--weekdays { margin-bottom: 6px; }
+        .employee-date-calendar .employee-date-calendar__weekday { align-items: center; color: #64748b; display: flex; font-size: .75rem; font-weight: 700; height: 28px; justify-content: center; overflow: hidden; padding: 0; white-space: nowrap; }
+        .employee-date-calendar .employee-date-calendar__cell { display: block; height: 40px; min-width: 0; overflow: hidden; }
+        .employee-date-calendar .employee-date-calendar__day { align-items: center; background: #f8fafc; border: 1px solid transparent; border-radius: 10px; color: #334155; cursor: pointer; display: flex; font: inherit; font-size: .875rem; font-weight: 600; height: 100%; justify-content: center; line-height: 1; padding: 0; transition: background .15s, border-color .15s, color .15s; width: 100%; }
+        .employee-date-calendar .employee-date-calendar__day:hover { background: #eff6ff; border-color: #93c5fd; }
+        .employee-date-calendar .employee-date-calendar__day.is-selected { background: #2563eb; border-color: #2563eb; color: #fff; }
+        .employee-date-calendar .employee-date-calendar__day:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+        .employee-date-calendar .employee-date-calendar__summary { color: #64748b; font-size: .75rem; margin: 12px 0 0; }
+        @media (max-width: 640px) {
+            .employee-date-calendar { padding: 12px; }
+            .employee-date-calendar .employee-date-calendar__nav { font-size: .75rem; padding: 7px 8px; }
+            .employee-date-calendar .employee-date-calendar__weekday { font-size: .625rem; height: 24px; }
+            .employee-date-calendar .employee-date-calendar__cell { height: 34px; }
+            .employee-date-calendar .employee-date-calendar__day { font-size: .75rem; }
+        }
     </style>
     <div
         x-data="{
@@ -28,6 +36,17 @@
             weekDays: ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربع', 'خميس', 'جمعة'],
             init() {
                 if (!Array.isArray(this.state)) this.state = [];
+
+                const firstSelected = [...this.state].filter(Boolean).sort()[0];
+
+                if (firstSelected) {
+                    const [selectedYear, selectedMonth] = String(firstSelected).split('-').map(Number);
+
+                    if (selectedYear && selectedMonth) {
+                        this.year = selectedYear;
+                        this.month = selectedMonth - 1;
+                    }
+                }
             },
             previousMonth() {
                 if (this.month === 0) { this.month = 11; this.year--; } else { this.month--; }
@@ -36,7 +55,7 @@
                 if (this.month === 11) { this.month = 0; this.year++; } else { this.month++; }
             },
             monthTitle() {
-                return new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric' })
+                return new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric', numberingSystem: 'latn' })
                     .format(new Date(this.year, this.month, 1));
             },
             days() {
@@ -57,7 +76,6 @@
                     : [...this.state, date].sort();
             },
         }"
-        x-init="init()"
         class="employee-date-calendar"
     >
         <div class="employee-date-calendar__header">
@@ -66,21 +84,22 @@
             <button type="button" x-on:click="nextMonth()" class="employee-date-calendar__nav">الشهر التالي</button>
         </div>
 
-        <div class="employee-date-calendar__weekdays">
+        <div class="employee-date-calendar__grid employee-date-calendar__grid--weekdays">
             <template x-for="dayName in weekDays" :key="dayName">
                 <div x-text="dayName" class="employee-date-calendar__weekday"></div>
             </template>
         </div>
-        <div class="employee-date-calendar__days">
+        <div class="employee-date-calendar__grid">
             <template x-for="(day, index) in days()" :key="index">
-                <div>
-                    <template x-if="day === null"><span class="employee-date-calendar__blank"></span></template>
+                <div class="employee-date-calendar__cell">
                     <template x-if="day !== null">
                         <button
                             type="button"
                             x-on:click="toggle(day)"
                             x-text="day"
                             x-bind:class="{ 'is-selected': isSelected(day) }"
+                            x-bind:aria-label="dateValue(day)"
+                            x-bind:aria-pressed="isSelected(day)"
                             class="employee-date-calendar__day"
                         ></button>
                     </template>

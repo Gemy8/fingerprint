@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\AvatarProviders\IllustratedAvatarProvider;
 use App\Filament\Pages\Auth\Login;
 use App\Http\Middleware\EnsureFilamentUserCanAccessPanel;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -10,6 +11,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Enums\Width;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -27,6 +29,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+            ->maxContentWidth(Width::Full)
             ->login(Login::class)
             ->profile(isSimple: false)
             ->resourceCreatePageRedirect('index')
@@ -34,6 +37,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Orange,
             ])
             ->font('Cairo')
+            ->defaultAvatarProvider(IllustratedAvatarProvider::class)
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): HtmlString => new HtmlString(<<<'HTML'
@@ -84,6 +88,188 @@ class AdminPanelProvider extends PanelProvider
     .dark .fi-ta-table tbody tr:hover th {
         background-color: rgb(55, 65, 81);
     }
+
+    /* White sidebar in light mode, with calm grey hover and active states. */
+    html:not(.dark) .fi-sidebar {
+        background-color: #ffffff !important;
+    }
+
+    html.dark .fi-sidebar {
+        background-color: #111827 !important;
+    }
+
+    /* Thin, rounded scrollbar for the sidebar scroll area. */
+    html:not(.dark) .fi-sidebar,
+    html:not(.dark) .fi-sidebar-nav {
+        scrollbar-width: thin !important;
+        scrollbar-color: #cbd5e1 transparent !important;
+    }
+
+    html:not(.dark) .fi-sidebar::-webkit-scrollbar,
+    html:not(.dark) .fi-sidebar-nav::-webkit-scrollbar {
+        width: 6px !important;
+        height: 6px !important;
+    }
+
+    html:not(.dark) .fi-sidebar::-webkit-scrollbar-track,
+    html:not(.dark) .fi-sidebar-nav::-webkit-scrollbar-track {
+        background: transparent !important;
+    }
+
+    html:not(.dark) .fi-sidebar::-webkit-scrollbar-thumb,
+    html:not(.dark) .fi-sidebar-nav::-webkit-scrollbar-thumb {
+        background-color: #cbd5e1 !important;
+        border: 1px solid transparent !important;
+        border-radius: 999px !important;
+        background-clip: content-box !important;
+    }
+
+    html:not(.dark) .fi-sidebar::-webkit-scrollbar-thumb:hover,
+    html:not(.dark) .fi-sidebar-nav::-webkit-scrollbar-thumb:hover {
+        background-color: #94a3b8 !important;
+    }
+
+    html.dark .fi-sidebar,
+    html.dark .fi-sidebar-nav {
+        scrollbar-width: thin !important;
+        scrollbar-color: #4b5563 transparent !important;
+    }
+
+    html.dark .fi-sidebar::-webkit-scrollbar,
+    html.dark .fi-sidebar-nav::-webkit-scrollbar {
+        width: 6px !important;
+        height: 6px !important;
+    }
+
+    html.dark .fi-sidebar::-webkit-scrollbar-track,
+    html.dark .fi-sidebar-nav::-webkit-scrollbar-track {
+        background: transparent !important;
+    }
+
+    html.dark .fi-sidebar::-webkit-scrollbar-thumb,
+    html.dark .fi-sidebar-nav::-webkit-scrollbar-thumb {
+        background-color: #4b5563 !important;
+        border: 1px solid transparent !important;
+        border-radius: 999px !important;
+        background-clip: content-box !important;
+    }
+
+    html.dark .fi-sidebar::-webkit-scrollbar-thumb:hover,
+    html.dark .fi-sidebar-nav::-webkit-scrollbar-thumb:hover {
+        background-color: #6b7280 !important;
+    }
+
+    /* In RTL the sidebar's page-facing edge is its left edge. */
+    html:not(.dark) .fi-sidebar {
+        box-shadow: -4px 0 12px -4px #0f172a33 !important;
+    }
+
+    html.dark .fi-sidebar {
+        box-shadow: -4px 0 12px -4px #00000066 !important;
+    }
+
+    html:not(.dark) .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover,
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover {
+        background-color: #f3f4f6 !important;
+    }
+
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover {
+        color: #ea580c !important;
+    }
+
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon,
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover .fi-sidebar-item-label,
+    html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover .fi-sidebar-item-icon {
+        color: #ea580c !important;
+    }
+
+    html:not(.dark) .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover,
+    html:not(.dark) .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-label,
+    html:not(.dark) .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-icon {
+        color: #1f2937 !important;
+    }
+
+    html.dark .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover,
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover {
+        background-color: #374151 !important;
+    }
+
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover,
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-icon,
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover .fi-sidebar-item-label,
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn:hover .fi-sidebar-item-icon {
+        color: #fb923c !important;
+    }
+
+    html.dark .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover,
+    html.dark .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-label,
+    html.dark .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-btn:hover .fi-sidebar-item-icon {
+        color: #f9fafb !important;
+    }
+
+    /* Group header background includes the label and its collapse arrow. */
+    html:not(.dark) .fi-sidebar-group-btn {
+        background-color: rgb(191, 174, 255, 0.3) !important;
+        color: #000000 !important;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.375rem;
+    }
+
+    html:not(.dark) .fi-sidebar-group-label {
+        color: #000000 !important;
+        background-color: transparent !important;
+        font-weight: 700 !important;
+    }
+
+    html:not(.dark) .fi-sidebar-group-collapse-btn,
+    html:not(.dark) .fi-sidebar-group-collapse-btn:hover,
+    html:not(.dark) .fi-sidebar-group-collapse-btn:focus {
+        color: #000000 !important;
+        background-color: transparent !important;
+    }
+
+    html:not(.dark) .fi-sidebar-group-collapse-btn svg {
+        color: #000000 !important;
+    }
+
+    html.dark .fi-sidebar-group-btn {
+        background-color: #37354a !important;
+        color: #f9fafb !important;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.375rem;
+    }
+
+    html.dark .fi-sidebar-group-label {
+        color: #f9fafb !important;
+        background-color: transparent !important;
+        font-weight: 700 !important;
+    }
+
+    html.dark .fi-sidebar-group-collapse-btn,
+    html.dark .fi-sidebar-group-collapse-btn:hover,
+    html.dark .fi-sidebar-group-collapse-btn:focus {
+        color: #f9fafb !important;
+        background-color: transparent !important;
+    }
+
+    html.dark .fi-sidebar-group-collapse-btn svg {
+        color: #f9fafb !important;
+    }
+
+    /* Slightly deepen the Filament page ground in light mode only. */
+    html:not(.dark) .fi-body {
+        background-color: #f4f5f9 !important;
+    }
    
 </style>
 HTML),
@@ -115,4 +301,5 @@ HTML),
             ]);
     }
 }
+
 

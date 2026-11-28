@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Employees\Pages;
 
 use App\Exports\EmployeeImportTemplateExport;
 use App\Filament\Concerns\ResolvesCompanyField;
+use App\Filament\Pages\BulkShiftAssignment;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Imports\EmployeesImport;
 use App\Models\Company;
@@ -25,6 +26,11 @@ class ListEmployees extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('bulkShiftAssignment')
+                ->label('تعيين ورديات جماعي')
+                ->icon('heroicon-o-calendar-days')
+                ->color('gray')
+                ->url(BulkShiftAssignment::getUrl()),
             Action::make('downloadTemplate')
                 ->label('تحميل قالب Excel')
                 ->icon('heroicon-o-arrow-down-tray')

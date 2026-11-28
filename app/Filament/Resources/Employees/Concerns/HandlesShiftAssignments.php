@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Employees\Concerns;
 
 use App\Models\Employee;
 use App\Models\EmployeeShiftSchedule;
+use App\Models\Shift;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -30,6 +31,20 @@ trait HandlesShiftAssignments
         return $ids->all();
     }
 
+    protected function shiftWorkingDays(mixed $shiftId): array
+    {
+        $all = ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+        $days = $shiftId ? Shift::query()->whereKey((int) $shiftId)->value('working_days') : null;
+        $days = collect(is_array($days) ? $days : [])
+            ->map(fn ($day) => strtolower((string) $day))
+            ->filter(fn ($day) => in_array($day, $all, true))
+            ->unique()
+            ->values()
+            ->all();
+
+        return $days === [] ? $all : $days;
+    }
+
     protected function storeAdditionalShiftIds(array $data): array
     {
         $mode = $data['shift_assignment_mode'] ?? 'legacy';
@@ -39,7 +54,7 @@ trait HandlesShiftAssignments
             $schedule = $mode === 'uniform'
                 ? [[
                     'shift_id' => $data['uniform_shift_id'] ?? null,
-                    'days' => ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+                    'days' => $this->shiftWorkingDays($data['uniform_shift_id'] ?? null),
                 ]]
                 : ($mode === 'dated'
                     ? collect($data['dated_shift_schedule'] ?? [])->flatMap(fn (array $item) => collect($item['dates'] ?? [])
@@ -121,3 +136,4 @@ trait HandlesShiftAssignments
         }
     }
 }
+

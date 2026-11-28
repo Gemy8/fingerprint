@@ -28,7 +28,12 @@ class EditEmployee extends EditRecord
         $schedules = $record->shiftSchedules()->get(['shift_id', 'days', 'start_date', 'end_date']);
         if ($schedules->isNotEmpty()) {
             $datedSchedules = $schedules->filter(fn ($schedule) => $schedule->start_date !== null);
-            $isUniform = $datedSchedules->isEmpty() && $schedules->count() === 1 && count($schedules->first()->days ?? []) === 7;
+            $isUniform = false;
+            if ($datedSchedules->isEmpty() && $schedules->count() === 1) {
+                $days = collect($schedules->first()->days ?? [])->sort()->values()->all();
+                $isUniform = count($days) === 7
+                    || $days === collect($this->shiftWorkingDays($schedules->first()->shift_id))->sort()->values()->all();
+            }
             $data['shift_assignment_mode'] = $datedSchedules->isNotEmpty() ? 'dated' : ($isUniform ? 'uniform' : 'weekly');
             $data['uniform_shift_id'] = $isUniform ? $schedules->first()->shift_id : null;
             $data['weekly_shift_schedule'] = $isUniform || $datedSchedules->isNotEmpty() ? [] : $schedules->map(fn ($schedule) => [
@@ -79,3 +84,4 @@ class EditEmployee extends EditRecord
         $this->syncAdditionalShifts($this->record);
     }
 }
+

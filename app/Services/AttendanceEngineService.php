@@ -48,12 +48,87 @@ class AttendanceEngineService
                 $logs = $userLogs->sortBy('punch_time')->values();
 
                 // A punch that already closed yesterday's (overnight) attendance must not start a new day.
+                $previousDayDate = Carbon::parse($date)->subDay();
                 $previousDay = Attendance::query()
                     ->where('employee_id', $employee->id)
-                    ->whereDate('work_date', Carbon::parse($date)->subDay()->toDateString())
+                    ->whereDate('work_date', $previousDayDate->toDateString())
                     ->first();
 
-                if ($previousDay?->check_out_time) {
+                // Overnight shifts: an early-morning punch can be yesterday's check-out, even
+                // when yesterday's row was saved before this punch arrived. The window and the
+                // expected check-out both come from the shift's own start/end times.
+                $previousShift = ($previousDay && $previousDay->shift_id)
+                    ? Shift::find($previousDay->shift_id)
+                    : null;
+                $previousShift = $previousShift ?? $this->scheduledShiftForDate($employee, $previousDayDate);
+                $previousIsOvernight = $previousShift
+                    && $previousShift->start_time
+                    && $previousShift->end_time
+                    && $previousShift->end_time < $previousShift->start_time;
+                $consumedOvernightOut = null;
+
+                if ($previousIsOvernight && $previousDay) {
+                    $overnightBoundary = $this->overnightBoundaryMinutes($previousShift);
+                    $expectedOut = $this->shiftEndAt(
+                        Carbon::parse($previousDayDate->toDateString().' '.$previousShift->start_time),
+                        $previousShift
+                    );
+
+                    $consumedOvernightOut = $logs
+                        ->filter(fn (FingerprintLog $log): bool => Carbon::parse($log->punch_time)->greaterThan($dayStart)
+                            && Carbon::parse($log->punch_time)->lessThanOrEqualTo($dayStart->copy()->addMinutes($overnightBoundary)))
+                        ->sortBy(fn (FingerprintLog $log) => abs($expectedOut->diffInMinutes(Carbon::parse($log->punch_time), false)))
+                        ->first();
+                } elseif ($previousDay && $previousShift && $previousShift->start_time && $previousShift->end_time
+                    && $previousDay->check_in_time && ! $previousDay->check_out_time) {
+                    // Shift is not defined as overnight, but the employee stayed past midnight (overtime).
+                    // A punch shortly after midnight is yesterday's check-out when it falls within a
+                    // sensible window after that shift's end and is closer to that end than to any
+                    // shift start of today. Everything comes from the shift definitions.
+                    $expectedOut = $this->shiftEndAt(
+                        Carbon::parse($previousDayDate->toDateString().' '.$previousShift->start_time),
+                        $previousShift
+                    );
+                    $windowMinutes = max(0, (int) config('hr.late_checkout_window_minutes', 360));
+                    $windowEnd = $expectedOut->copy()->addMinutes($windowMinutes);
+                    $todayStarts = Shift::query()
+                        ->where('company_id', $companyId)
+                        ->where('status', true)
+                        ->get()
+                        ->filter(fn (Shift $shift): bool => (bool) $shift->start_time)
+                        ->map(fn (Shift $shift): Carbon => Carbon::parse($dayStart->toDateString().' '.$shift->start_time));
+
+                    $consumedOvernightOut = $logs
+                        ->filter(function (FingerprintLog $log) use ($dayStart, $expectedOut, $windowEnd, $todayStarts): bool {
+                            $punch = Carbon::parse($log->punch_time);
+
+                            if (! $punch->greaterThan($dayStart) || ! $punch->greaterThan($expectedOut) || ! $punch->lessThanOrEqualTo($windowEnd)) {
+                                return false;
+                            }
+
+                            $distanceToEnd = abs($expectedOut->diffInMinutes($punch, false));
+                            $distanceToStart = $todayStarts
+                                ->map(fn (Carbon $start): int => abs($start->diffInMinutes($punch, false)))
+                                ->min();
+
+                            return $distanceToStart === null || $distanceToEnd < $distanceToStart;
+                        })
+                        ->sortBy(fn (FingerprintLog $log) => abs($expectedOut->diffInMinutes(Carbon::parse($log->punch_time), false)))
+                        ->first();
+                }
+
+                if ($consumedOvernightOut) {
+                    if ($previousDay->check_in_time && ! $previousDay->check_out_time) {
+                        // Yesterday was processed before this punch arrived: complete it now.
+                        $this->backfillOvernightCheckOut($previousDay, Carbon::parse($consumedOvernightOut->punch_time), $previousShift, $settings);
+                    }
+
+                    $logs = $logs->reject(fn (FingerprintLog $log): bool => $log->id === $consumedOvernightOut->id)->values();
+
+                    if ($logs->isEmpty()) {
+                        return;
+                    }
+                } elseif ($previousDay?->check_out_time) {
                     $consumed = Carbon::parse($previousDay->check_out_time);
                     $logs = $logs->reject(fn (FingerprintLog $log): bool => Carbon::parse($log->punch_time)->equalTo($consumed))->values();
 
@@ -162,6 +237,18 @@ class AttendanceEngineService
                     ? $inLogs->values()
                     : $currentDayLogs->values();
 
+                // Untyped punches: the last punch is the check-out, so it must never be a check-in candidate
+                // (otherwise a 4pm leave punch gets matched to the evening shift and becomes the check-in).
+                if (! $hasTypedPunches && $checkOutLog && $checkInCandidates->count() > 1) {
+                    $withoutCheckOut = $checkInCandidates->reject(
+                        fn (FingerprintLog $log): bool => $log->id === $checkOutLog->id
+                    )->values();
+
+                    if ($withoutCheckOut->isNotEmpty()) {
+                        $checkInCandidates = $withoutCheckOut;
+                    }
+                }
+
                 // Pick the most relevant IN for the shift (not simply the first punch of the day).
                 $selectedCheckIn = null;
                 foreach ($checkInCandidates as $candidate) {
@@ -214,10 +301,17 @@ class AttendanceEngineService
 
                     if ($typedOutsAfterCheckIn->isNotEmpty()) {
                         $checkOutLog = $typedOutsAfterCheckIn->last();
+                    } elseif (! $hasTypedPunches) {
+                        // Untyped punches: same-day punches after the check-in, plus at most ONE punch
+                        // after midnight: the first one after the shift end (nearest to it), never the last.
+                        $sameDayAfterCheckIn = $punchesAfterCheckIn->filter(
+                            fn (FingerprintLog $log): bool => Carbon::parse($log->punch_time)->lessThanOrEqualTo($currentDayEnd)
+                        )->values();
+                        $earlyCheckOutLog = $this->pickEarlyCheckOutLog($employee, $checkInTime, $nextDayEarlyLogs, $settings, $companyId);
+
+                        $checkOutLog = $earlyCheckOutLog ?? ($sameDayAfterCheckIn->isNotEmpty() ? $sameDayAfterCheckIn->last() : null);
                     } else {
-                        $checkOutLog = ! $hasTypedPunches && $punchesAfterCheckIn->isNotEmpty()
-                            ? $punchesAfterCheckIn->last()
-                            : null;
+                        $checkOutLog = null;
                     }
 
                     $checkOutTime = $checkOutLog ? Carbon::parse($checkOutLog->punch_time) : null;
@@ -236,6 +330,11 @@ class AttendanceEngineService
                     ? $this->resolveShift($employee, $checkInTime, $checkOutTime, $settings)
                     : $employee->shift;
                 $isOffDay = $referenceTime ? ! $this->isEmployeeScheduledToWork($employee, $referenceTime) : false;
+                $differentShift = false;
+                if ($checkInTime && $shift && $employee->hasShiftSchedule()) {
+                    $scheduledForDay = $employee->scheduledShiftForDate($checkInTime) ?? $employee->shift;
+                    $differentShift = $scheduledForDay && $scheduledForDay->id !== $shift->id;
+                }
                 $workedMinutes = $this->calculateWorkedMinutes($checkInTime, $checkOutTime, $shift);
                 $lateMinutes = 0;
                 $earlyLeaveMinutes = 0;
@@ -300,7 +399,9 @@ class AttendanceEngineService
                             'missing_check_in' => 'لا توجد بصمة دخول',
                             'missing_check_out' => 'لا توجد بصمة خروج',
                             'off_day' => 'يوم عطلة',
-                            default => $existing?->notes,
+                            default => $differentShift
+                                ? 'مختلفة'
+                                : (str_starts_with((string) $existing?->notes, 'وردية مختلفة') || $existing?->notes === 'مختلفة' ? null : $existing?->notes),
                         },
                     ],
                 );
@@ -361,7 +462,7 @@ class AttendanceEngineService
                     'status' => $onLeave ? 'leave' : 'absent',
                     'source' => 'manual',
                     'attendance_type' => 'normal',
-                    'notes' => $onLeave ? 'إجازة معتمدة' : 'غائب لعدم وجود بصمة',
+                    'notes' => $onLeave ? 'إجازة معتمدة' : 'غائب',
                 ]);
             });
     }
@@ -383,6 +484,92 @@ class AttendanceEngineService
 
         // Never reach past the middle of the gap between shift end and the next start.
         return $end + (int) min($buffer, max(0, ($start - $end) / 2));
+    }
+
+    /**
+     * Untyped punches: choose the after-midnight punch that closes the day. It is the first punch after the
+     * shift end (nearest to it) inside the allowed window and closer to this shift's end than to any shift
+     * start of the next day. For true overnight shifts it is the punch nearest to the shift end.
+     */
+    private function pickEarlyCheckOutLog(Employee $employee, Carbon $checkInTime, $earlyLogs, PayrollSetting $settings, int $companyId): ?FingerprintLog
+    {
+        if ($earlyLogs->isEmpty()) {
+            return null;
+        }
+
+        $shift = $this->resolveShift($employee, $checkInTime, null, $settings);
+
+        if (! $shift || ! $shift->start_time || ! $shift->end_time) {
+            return null;
+        }
+
+        $isOvernight = $shift->end_time < $shift->start_time;
+        $expectedEnd = $this->shiftEndAt($checkInTime, $shift);
+        $nextDayStart = $checkInTime->copy()->startOfDay()->addDay();
+        $windowEnd = $expectedEnd->copy()->addMinutes(max(0, (int) config('hr.late_checkout_window_minutes', 360)));
+
+        $starts = Shift::query()
+            ->where('company_id', $companyId)
+            ->where('status', true)
+            ->get()
+            ->filter(fn (Shift $other): bool => (bool) $other->start_time)
+            ->map(fn (Shift $other): Carbon => Carbon::parse($nextDayStart->toDateString().' '.$other->start_time));
+
+        return $earlyLogs
+            ->filter(function (FingerprintLog $log) use ($checkInTime, $expectedEnd, $windowEnd, $isOvernight, $starts): bool {
+                $punch = Carbon::parse($log->punch_time);
+
+                if (! $punch->greaterThan($checkInTime)) {
+                    return false;
+                }
+
+                if ($isOvernight) {
+                    return true;
+                }
+
+                if (! $punch->greaterThan($expectedEnd) || ! $punch->lessThanOrEqualTo($windowEnd)) {
+                    return false;
+                }
+
+                $distanceToEnd = abs($expectedEnd->diffInMinutes($punch, false));
+                $distanceToStart = $starts->map(fn (Carbon $start): int => abs($start->diffInMinutes($punch, false)))->min();
+
+                return $distanceToStart === null || $distanceToEnd < $distanceToStart;
+            })
+            ->sortBy(fn (FingerprintLog $log) => abs($expectedEnd->diffInMinutes(Carbon::parse($log->punch_time), false)))
+            ->first();
+    }
+
+    /** Complete a previous overnight day whose check-out punch only arrived in today's window. */
+    private function backfillOvernightCheckOut(Attendance $attendance, Carbon $checkOutTime, Shift $shift, PayrollSetting $settings): void
+    {
+        $checkInTime = $attendance->check_in_time ? Carbon::parse($attendance->check_in_time) : null;
+        $workedMinutes = $this->calculateWorkedMinutes($checkInTime, $checkOutTime, $shift);
+
+        $updates = [
+            'check_out_time' => $checkOutTime,
+            'total_hours' => $workedMinutes > 0 ? round($workedMinutes / 60, 2) : null,
+        ];
+
+        if ($attendance->status === 'holiday') {
+            $updates['early_leave_minutes'] = 0;
+            $updates['overtime_minutes'] = $workedMinutes;
+        } else {
+            $earlyLeaveMinutes = $this->calculateEarlyLeaveMinutes($checkInTime, $checkOutTime, $shift, $settings);
+            $overtimeMinutes = $this->calculateOvertimeMinutes($checkInTime, $checkOutTime, $shift);
+
+            $updates['early_leave_minutes'] = $earlyLeaveMinutes;
+            $updates['overtime_minutes'] = $overtimeMinutes;
+            $updates['status'] = $earlyLeaveMinutes > 0
+                ? 'early_leave'
+                : ($overtimeMinutes > 0 && (bool) $attendance->overtime_approved_at ? 'overtime' : 'present');
+        }
+
+        if ($attendance->notes === 'لا توجد بصمة خروج') {
+            $updates['notes'] = null;
+        }
+
+        $attendance->update($updates);
     }
 
     /** End of the "belongs to previous day" window, in minutes after midnight. Default 06:00 (old behaviour). */
@@ -480,7 +667,7 @@ class AttendanceEngineService
                     ]);
                 }
             } elseif ($row && $row->status === 'leave' && ! $row->check_in_time && ! $row->check_out_time) {
-                $row->update(['status' => 'absent', 'notes' => 'غائب لعدم وجود بصمة']);
+                $row->update(['status' => 'absent', 'notes' => 'غائب']);
             }
         }
     }
@@ -555,7 +742,10 @@ class AttendanceEngineService
     private function resolveShift(Employee $employee, Carbon $checkInTime, ?Carbon $checkOutTime, PayrollSetting $settings)
     {
         if ($employee->hasShiftSchedule()) {
-            return $employee->scheduledShiftForDate($checkInTime) ?? $employee->shift;
+            $scheduledShift = $employee->scheduledShiftForDate($checkInTime) ?? $employee->shift;
+
+            return $this->detectActualShiftWhenFarFromSchedule($employee, $checkInTime, $checkOutTime, $settings, $scheduledShift)
+                ?? $scheduledShift;
         }
 
         $fallback = $employee->shift;
@@ -570,10 +760,27 @@ class AttendanceEngineService
         if (! $settings->auto_detect_shift) {
             $best = $this->bestShiftMatch($employee, $checkInTime, $checkOutTime, $settings, $candidateShifts);
 
+            if ($best && $fallback && $fallback->start_time && $best['shift']->id !== $fallback->id
+                && $this->entryScoreMinutes($checkInTime, $fallback, $this->preShiftPunchWindowMinutes($settings)) <= 120) {
+                return $fallback;
+            }
+
             return $best['shift'] ?? $fallback;
         }
 
         $best = $this->bestShiftMatch($employee, $checkInTime, $checkOutTime, $settings, $candidateShifts);
+
+        // The assigned shift wins unless the punch is far from it (more than 2 hours)
+        // and clearly closer to another shift.
+        if ($best && $fallback && $fallback->start_time && $best['shift']->id !== $fallback->id) {
+            $fallbackScore = $this->entryScoreMinutes($checkInTime, $fallback, $this->preShiftPunchWindowMinutes($settings));
+
+            if ($fallbackScore <= 120 || $best['entry_score'] > max((int) $settings->auto_detect_tolerance, 60)) {
+                return $fallback;
+            }
+
+            return $best['shift'];
+        }
 
         if ($best) {
             $bestShiftStart = $this->shiftStartAt($checkInTime, $best['shift']);
@@ -588,6 +795,52 @@ class AttendanceEngineService
         }
 
         return $fallback;
+    }
+
+    /**
+     * The employee has a dated schedule but punched far from the scheduled shift start:
+     * try to find the shift he really worked. Returns null to keep the scheduled shift.
+     */
+    private function detectActualShiftWhenFarFromSchedule(Employee $employee, Carbon $checkInTime, ?Carbon $checkOutTime, PayrollSetting $settings, ?Shift $scheduledShift): ?Shift
+    {
+        if (! $scheduledShift || ! $scheduledShift->start_time) {
+            return null;
+        }
+
+        $scheduledStart = $this->shiftStartAt($checkInTime, $scheduledShift);
+
+        if (abs($scheduledStart->diffInMinutes($checkInTime, false)) <= 120) {
+            return null;
+        }
+
+        $candidates = Shift::query()
+            ->where('company_id', $employee->company_id)
+            ->where('status', true)
+            ->get()
+            ->filter(fn (Shift $shift): bool => $shift->id !== $scheduledShift->id && (bool) $shift->start_time)
+            ->values();
+
+        if ($candidates->isEmpty()) {
+            return null;
+        }
+
+        $onThatDay = $candidates
+            ->filter(fn (Shift $shift): bool => $this->isScheduledWorkDay($shift, $checkInTime))
+            ->values();
+
+        if ($onThatDay->isNotEmpty()) {
+            $candidates = $onThatDay;
+        }
+
+        $best = $this->bestShiftMatch($employee, $checkInTime, $checkOutTime, $settings, $candidates);
+
+        if (! $best) {
+            return null;
+        }
+
+        $tolerance = max((int) $settings->auto_detect_tolerance, 60);
+
+        return $best['entry_score'] <= $tolerance ? $best['shift'] : null;
     }
 
     private function candidateShiftsForDetection(Employee $employee, ?PayrollSetting $settings = null)
@@ -732,6 +985,12 @@ class AttendanceEngineService
 
     private function fingerprintType(FingerprintLog $log): string
     {
+        // Device in/out state is unreliable (wrong button pressed): treat every punch as untyped,
+        // so first punch of the day = check-in and last punch = check-out.
+        if (config('hr.ignore_device_punch_type', true)) {
+            return 'in';
+        }
+
         $type = strtolower(trim((string) ($log->type ?? '')));
 
         if (in_array($type, ['in', 'out'], true)) {
@@ -877,3 +1136,4 @@ class AttendanceEngineService
             ->exists();
     }
 }
+
