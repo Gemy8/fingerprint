@@ -239,9 +239,14 @@ class BulkShiftAssignment extends Page implements HasForms
         if ($assignedCount > 0) {
             Notification::make()
                 ->title('تم التعيين بنجاح')
-                ->body("تم تعيين وردية «{$shift->name}» لـ {$assignedCount} موظف في {$dates->count()} يوم.")
+                ->body("تم تعيين وردية «{$shift->name}» لـ {$assignedCount} موظف في {$dates->count()} يوم. تم تفريغ التواريخ لتعيين جديد.")
                 ->success()
                 ->send();
+
+            // Empty the calendar after a successful save so the same days are not
+            // submitted a second time by mistake. The company, the department
+            // filter, the employees and the shift stay as they are.
+            $this->data['dates'] = [];
         }
 
         if ($partialNames !== []) {
@@ -305,3 +310,4 @@ class BulkShiftAssignment extends Page implements HasForms
         return count($names) > 10 ? $list.' وغيرهم' : $list;
     }
 }
+

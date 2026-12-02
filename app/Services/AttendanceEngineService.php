@@ -188,10 +188,12 @@ class AttendanceEngineService
                     $lateMinutes = 0;
                     $earlyLeaveMinutes = 0;
                     $overtimeMinutes = 0;
-                    $existing = Attendance::query()
-                        ->where('employee_id', $employee->id)
-                        ->whereDate('work_date', $date)
-                        ->first();
+
+                    // No check-in: lateness and worked hours are unknown, but early leave and overtime
+                    // only need the check-out compared with the shift end.
+                    if ($shift && ! $isOfficialHoliday && ! $isOffDay) {
+                        [$earlyLeaveMinutes, $overtimeMinutes] = $this->checkOutOnlyEarlyAndOvertime($checkOutTime, $shift, $settings);
+                    }
 
                     $status = $isOfficialHoliday ? 'holiday' : 'missing_check_in';
 
@@ -208,8 +210,8 @@ class AttendanceEngineService
                             'check_out_time' => $checkOutTime,
                             'total_hours' => null,
                             'late_minutes' => 0,
-                            'overtime_minutes' => 0,
-                            'early_leave_minutes' => 0,
+                            'overtime_minutes' => $overtimeMinutes,
+                            'early_leave_minutes' => $earlyLeaveMinutes,
                             'overtime_approved_by' => null,
                             'overtime_approved_at' => null,
                             'is_overnight' => $shift && $shift->end_time < $shift->start_time,
@@ -348,6 +350,11 @@ class AttendanceEngineService
                     $lateMinutes = 0;
                     $earlyLeaveMinutes = 0;
                     $overtimeMinutes = $workedMinutes;
+                }
+
+                // Lateness only needs the check-in, so it is counted even when the check-out punch is missing.
+                if ($checkInTime && ! $checkOutTime && ! $isWrongShiftWhenAutoDetectOff && ! $isOfficialHoliday && ! $isOffDay) {
+                    $lateMinutes = $this->calculateLateMinutes($checkInTime, $shift);
                 }
 
                 if ($checkInTime && $checkOutTime && ! $isWrongShiftWhenAutoDetectOff) {
@@ -705,6 +712,40 @@ class AttendanceEngineService
         $minutes = $checkOutTime->diffInMinutes($shiftEnd);
 
         return $minutes > $graceMinutes ? $minutes : 0;
+    }
+
+    /**
+     * Early leave and overtime from the check-out alone (no check-in punch), against the shift end.
+     * For overnight shifts the shift end nearest to the check-out is used.
+     *
+     * @return array{0:int,1:int} [earlyLeaveMinutes, overtimeMinutes]
+     */
+    private function checkOutOnlyEarlyAndOvertime(Carbon $checkOutTime, $shift, PayrollSetting $settings): array
+    {
+        if (! $shift?->end_time) {
+            return [0, 0];
+        }
+
+        $shiftEnd = $this->shiftEndAt($checkOutTime, $shift);
+        $previousEnd = $shiftEnd->copy()->subDay();
+
+        if (abs($previousEnd->diffInMinutes($checkOutTime)) < abs($shiftEnd->diffInMinutes($checkOutTime))) {
+            $shiftEnd = $previousEnd;
+        }
+
+        if ($checkOutTime->lessThan($shiftEnd)) {
+            $earlyLeave = 0;
+
+            if ($settings->early_leave_enabled) {
+                $minutes = (int) abs($checkOutTime->diffInMinutes($shiftEnd));
+                $graceMinutes = max(0, (int) ($settings->early_leave_grace_minutes ?? 0));
+                $earlyLeave = $minutes > $graceMinutes ? $minutes : 0;
+            }
+
+            return [$earlyLeave, 0];
+        }
+
+        return [0, (int) abs($shiftEnd->diffInMinutes($checkOutTime))];
     }
 
     private function calculateOvertimeMinutes(?Carbon $checkInTime, ?Carbon $checkOutTime, $shift): int
@@ -1136,4 +1177,5 @@ class AttendanceEngineService
             ->exists();
     }
 }
+
 

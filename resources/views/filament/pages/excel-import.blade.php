@@ -1,197 +1,133 @@
 <x-filament-panels::page>
     <style>
-        .import-preview-shell {
-            margin-top: 1.5rem;
-        }
-
-        .import-preview-head {
-            border: 1px solid rgba(226, 232, 240, 0.95);
+        .imp-card {
+            background: #ffffff;
             border-radius: 18px;
-            padding: 1.25rem;
-            background: linear-gradient(135deg, rgba(248, 250, 252, 0.98), rgba(255, 255, 255, 1) 52%, rgba(239, 246, 255, 0.98));
-            box-shadow: 0 14px 30px -24px rgba(15, 23, 42, 0.25);
+            padding: 1.5rem 1.25rem 1.25rem;
+            box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(129,140,248,.28), inset 0 4px 0 #818cf8;
         }
+        .imp-card--green { box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(107,191,154,.35), inset 0 4px 0 #6bbf9a; }
+        .imp-card-title { display:flex; align-items:center; gap:.6rem; margin-bottom:1rem; }
+        .imp-card-icon { width:2.5rem; height:2.5rem; padding:9px; border-radius:12px; background:#eef2ff; color:#4f46e5; flex-shrink:0; }
+        .imp-card-title h2 { margin:0; font-size:1rem; font-weight:700; color:#1e293b; }
+        .imp-card-title p { margin:2px 0 0; font-size:.8rem; color:#64748b; }
+        .imp-card .fi-input-wrp { border-radius:12px; background:#f8fafc; box-shadow:0 0 0 1px #e2e8f0; }
+        .imp-card .fi-input-wrp:focus-within { background:#ffffff; box-shadow:0 0 0 2px #6366f1; }
+        .imp-card .fi-fo-field-label-content { font-weight:600; color:#475569; }
+        .imp-card .fi-btn { border-radius:12px; font-weight:600; }
+        .imp-actions { margin-top:18px; padding-top:16px; border-top:1px solid #eef0f6; }
+        .imp-success-title { font-size:.95rem; font-weight:700; color:#2f7d5b; }
+        .imp-success-text { margin-top:4px; font-size:.85rem; color:#64748b; }
 
+        .import-preview-shell { margin-top: 1.5rem; }
+        .import-preview-head {
+            border-radius: 18px;
+            padding: 1.5rem 1.25rem 1.25rem;
+            background: #ffffff;
+            box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(227,181,110,.35), inset 0 4px 0 #e3b56e;
+        }
         .import-preview-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: .4rem;
-            padding: .3rem .8rem;
-            border-radius: 999px;
-            font-size: .75rem;
-            font-weight: 700;
-            color: #1d4ed8;
-            background: rgba(219, 234, 254, .9);
+            display: inline-flex; align-items: center; gap: .4rem;
+            padding: .3rem .8rem; border-radius: 999px;
+            font-size: .75rem; font-weight: 700; color: #9a6b1f; background: #fbf5e9;
         }
-
-        .import-preview-title {
-            margin: .65rem 0 0;
-            font-size: 1.05rem;
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .import-preview-text {
-            margin-top: .5rem;
-            color: #475569;
-            font-size: .92rem;
-            line-height: 1.7;
-        }
-
+        .import-preview-title { margin: .65rem 0 0; font-size: 1.05rem; font-weight: 700; color: #1e293b; }
+        .import-preview-text { margin-top: .9rem; color: #64748b; font-size: .88rem; line-height: 1.7; }
         .import-preview-counter {
-            min-width: 150px;
-            padding: .85rem 1rem;
-            border-radius: 16px;
-            border: 1px solid rgba(226, 232, 240, 0.95);
-            background: #fff;
-            text-align: center;
+            min-width: 150px; padding: .85rem 1rem; border-radius: 14px;
+            background: #eef2ff; text-align: center;
         }
-
-        .import-preview-counter-label {
-            font-size: .72rem;
-            letter-spacing: .04em;
-            text-transform: uppercase;
-            color: #64748b;
-        }
-
-        .import-preview-counter-value {
-            margin-top: .3rem;
-            font-size: 1.8rem;
-            font-weight: 800;
-            color: #0f172a;
-        }
+        .import-preview-counter--green { background: #edf8f2; }
+        .import-preview-counter--blue { background: #eef6fa; }
+        .import-preview-counter--amber { background: #fbf5e9; }
+        .import-preview-counter-label { font-size: .75rem; font-weight: 600; color: #64748b; }
+        .import-preview-counter-value { margin-top: .3rem; font-size: 1.7rem; font-weight: 800; color: #0f172a; letter-spacing: -.01em; }
 
         .employee-conflict-card {
-            overflow: hidden;
-            border: 1px solid rgba(226, 232, 240, 0.95);
-            border-radius: 18px;
-            background: #fff;
-            box-shadow: 0 12px 28px -24px rgba(15, 23, 42, 0.35);
+            overflow: hidden; border-radius: 18px; background: #ffffff;
+            box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(114,169,200,.35), inset 0 4px 0 #72a9c8;
+            padding-top: 4px;
         }
-
         .employee-conflict-card__head {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 1rem;
-            padding: 1rem 1.25rem;
-            background: #f8fafc;
-            border-bottom: 1px solid rgba(226, 232, 240, 0.95);
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+            padding: .75rem 1rem; margin: .5rem .5rem .75rem; border-radius: 14px; background: #eef6fa;
         }
-
-        .employee-conflict-card__name {
-            font-size: 1rem;
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .employee-conflict-card__code {
-            margin-top: .25rem;
-            font-size: .85rem;
-            color: #64748b;
-        }
-
-        .employee-conflict-card__meta {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: .75rem;
-        }
-
+        .employee-conflict-card__name { font-size: 1rem; font-weight: 700; color: #1e293b; }
+        .employee-conflict-card__code { margin-top: .25rem; font-size: .82rem; color: #64748b; }
+        .employee-conflict-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
         .employee-conflict-pill {
-            display: inline-flex;
-            align-items: center;
-            padding: .35rem .75rem;
-            border-radius: 999px;
-            background: #eff6ff;
-            color: #1d4ed8;
-            font-size: .78rem;
-            font-weight: 700;
+            display: inline-flex; align-items: center; padding: .3rem .75rem; border-radius: 999px;
+            background: #ffffff; color: #3f7a9b; font-size: .78rem; font-weight: 700;
         }
-
         .employee-conflict-select {
-            min-width: 190px;
-            border-radius: 12px;
-            border: 1px solid #cbd5e1;
-            background: #fff;
-            padding: .55rem .75rem;
-            font-size: .88rem;
-            color: #0f172a;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+            min-width: 170px; border-radius: 12px; border: none; background: #f8fafc;
+            padding: .5rem .75rem; font-size: .85rem; color: #1e293b; box-shadow: 0 0 0 1px #e2e8f0;
         }
-
-        .employee-conflict-table-wrap {
-            overflow-x: auto;
-        }
-
-        .employee-conflict-table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 760px;
-        }
-
+        .employee-conflict-select:focus { outline: none; box-shadow: 0 0 0 2px #6366f1; background: #ffffff; }
+        .employee-conflict-table-wrap { overflow-x: auto; padding: 0 .5rem .5rem; }
+        .employee-conflict-table { width: 100%; border-collapse: collapse; min-width: 760px; }
         .employee-conflict-table thead th {
-            padding: .85rem 1rem;
-            background: #f8fafc;
-            color: #64748b;
-            font-size: .75rem;
-            text-transform: uppercase;
-            letter-spacing: .04em;
-            text-align: start;
-            border-bottom: 1px solid rgba(226, 232, 240, 0.95);
+            padding: .75rem 1rem; background: #f1f5f9; color: #64748b; font-size: .75rem; font-weight: 700; text-align: start;
         }
+        .employee-conflict-table tbody td { padding: .8rem 1rem; border-top: 1px solid #f1f5f9; vertical-align: top; color: #334155; font-size: .88rem; }
+        .employee-conflict-table tbody tr:hover { background: #f8fafc; }
+        .employee-conflict-inner { margin: 0 .5rem .9rem; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px #eef0f6; }
+        .employee-conflict-inner table { width: 100%; border-collapse: collapse; min-width: 520px; }
+        .employee-conflict-inner thead th { padding: .6rem .9rem; background: #f4f0f8; color: #64748b; font-size: .75rem; font-weight: 700; text-align: start; }
+        .employee-conflict-inner tbody td { padding: .65rem .9rem; border-top: 1px solid #f1f5f9; color: #334155; font-size: .85rem; }
+        .employee-conflict-inner tbody tr:nth-child(even) { background: #fafbfd; }
 
-        .employee-conflict-table tbody td {
-            padding: .9rem 1rem;
-            border-top: 1px solid rgba(241, 245, 249, 1);
-            vertical-align: top;
+        .imp-loading-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(244,245,249,.78); }
+        .imp-loading-box {
+            min-width: 280px; max-width: 90vw; padding: 24px 28px; border-radius: 18px; background: #ffffff;
+            box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 18px 40px -18px rgba(99,102,241,.35), inset 0 4px 0 #818cf8;
+            text-align: center; direction: rtl;
         }
-
-        .employee-conflict-table tbody tr:nth-child(even) {
-            background: #fafafa;
-        }
-
-        .employee-conflict-inner {
-            margin: 0 .9rem .9rem;
-            border: 1px solid rgba(226, 232, 240, 0.95);
-            border-radius: 16px;
-            overflow: hidden;
-        }
-
-        .employee-conflict-inner table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 520px;
-        }
-
-        .employee-conflict-inner thead th {
-            padding: .7rem .9rem;
-            background: #f8fafc;
-            color: #64748b;
-            font-size: .72rem;
-            text-transform: uppercase;
-            letter-spacing: .04em;
-            text-align: start;
-        }
-
-        .employee-conflict-inner tbody td {
-            padding: .72rem .9rem;
-            border-top: 1px solid rgba(241, 245, 249, 1);
-        }
-
-        .employee-conflict-inner tbody tr:nth-child(even) {
-            background: #fafafa;
+        .imp-spinner { width: 38px; height: 38px; margin: 0 auto 12px; border: 4px solid #eef2ff; border-top-color: #6366f1; border-radius: 50%; animation: imp-spin .8s linear infinite; }
+        .imp-loading-title { font-size: 15px; font-weight: 700; color: #1e293b; }
+        .imp-loading-text { margin-top: 4px; font-size: 12.5px; color: #64748b; }
+        .imp-progress { height: 5px; margin-top: 14px; overflow: hidden; border-radius: 999px; background: #eef2ff; }
+        .imp-progress-bar { width: 40%; height: 100%; border-radius: 999px; background: #818cf8; animation: imp-slide 1.2s ease-in-out infinite; }
+        @keyframes imp-spin { to { transform: rotate(360deg); } }
+        @keyframes imp-slide { 0% { transform: translateX(150%); } 100% { transform: translateX(-250%); } }
+        @media (max-width: 640px) {
+            .imp-actions > div { flex-wrap: wrap !important; white-space: normal !important; }
+            .imp-actions .fi-btn { width: 100%; justify-content: center; }
         }
     </style>
 
-    <form wire:submit="processAttendanceFile" class="space-y-6">
+    <div wire:loading.flex wire:target="processAttendanceFile, setAllImportDecisions, importDecisions" class="imp-loading-overlay" style="display: none;">
+        <div class="imp-loading-box">
+            <div class="imp-spinner"></div>
+            <div class="imp-loading-title">
+                <span wire:loading wire:target="processAttendanceFile">{{ $importPreview ? 'جاري تنفيذ الاستيراد...' : 'جاري رفع الملف ومعالجته...' }}</span>
+                <span wire:loading wire:target="setAllImportDecisions, importDecisions">جاري تطبيق الاختيار...</span>
+            </div>
+            <div class="imp-loading-text">من فضلك انتظر ولا تغلق الصفحة، الملفات الكبيرة تأخذ وقتاً أطول.</div>
+            <div class="imp-progress"><div class="imp-progress-bar"></div></div>
+        </div>
+    </div>
+
+    <form wire:submit="processAttendanceFile">
+      <div class="imp-card">
+        <div class="imp-card-title">
+            <div class="imp-card-icon">
+                <x-filament::icon icon="heroicon-o-arrow-up-tray" style="width:100%;height:100%;" />
+            </div>
+            <div>
+                <h2>رفع ملف الحضور</h2>
+                <p>ارفع ملف البصمة ثم راجع التعارضات قبل الاعتماد.</p>
+            </div>
+        </div>
+
         {{ $this->form }}
 
-        <div class="border-t border-gray-200 pt-6 dark:border-gray-700" style="margin-top: 18px !important;">
+        <div class="imp-actions">
             <div class="flex flex-wrap items-center gap-3" style="display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; white-space: nowrap; overflow-x: auto;">
                 <x-filament::button
                     type="submit"
+                    wire:loading.attr="disabled"
+                    wire:target="processAttendanceFile"
                     icon="{{ $importPreview ? 'heroicon-m-check' : 'heroicon-m-arrow-up-tray' }}"
                     class="inline-flex items-center self-center"
                 >
@@ -203,6 +139,8 @@
                         type="button"
                         color="gray"
                         wire:click="setAllImportDecisions('keep_old')"
+                        wire:loading.attr="disabled"
+                        wire:target="setAllImportDecisions"
                         class="inline-flex items-center self-center"
                     >
                         الاحتفاظ بالقديم
@@ -212,6 +150,8 @@
                         type="button"
                         color="warning"
                         wire:click="setAllImportDecisions('use_new')"
+                        wire:loading.attr="disabled"
+                        wire:target="setAllImportDecisions"
                         class="inline-flex items-center self-center"
                     >
                         اعتماد الجديد
@@ -219,17 +159,18 @@
                 @endif
             </div>
         </div>
+      </div>
     </form>
 
     @if ($lastImportSummary)
-        <x-filament::section class="mt-6">
-            <div class="text-sm font-semibold text-success-700 dark:text-success-400">
+        <div class="imp-card imp-card--green" style="margin-top:1.5rem;">
+            <div class="imp-success-title">
                 تم رفع الملف بنجاح.
             </div>
-            <div class="mt-1 text-sm text-gray-600 dark:text-gray-300">
+            <div class="imp-success-text">
                 تم استيراد {{ $lastImportSummary['logs'] ?? 0 }} بصمة ومراجعة {{ $lastImportSummary['days'] ?? 0 }} يوم.
             </div>
-        </x-filament::section>
+        </div>
     @endif
 
     @if ($importPreview)
@@ -255,17 +196,17 @@
                 </div>
 
                 <div class="mt-5 grid gap-3 sm:grid-cols-3">
-                    <div class="import-preview-counter">
+                    <div class="import-preview-counter import-preview-counter--green">
                         <div class="import-preview-counter-label">البصمات المعالجة</div>
                         <div class="import-preview-counter-value">{{ $importPreview['summary']['logs'] ?? 0 }}</div>
                     </div>
 
-                    <div class="import-preview-counter">
+                    <div class="import-preview-counter import-preview-counter--blue">
                         <div class="import-preview-counter-label">الأيام المقروءة</div>
                         <div class="import-preview-counter-value">{{ $importPreview['summary']['days'] ?? 0 }}</div>
                     </div>
 
-                    <div class="import-preview-counter">
+                    <div class="import-preview-counter import-preview-counter--amber">
                         <div class="import-preview-counter-label">السجلات المختلفة</div>
                         <div class="import-preview-counter-value">{{ count($importPreview['conflicts']) }}</div>
                     </div>
@@ -316,7 +257,7 @@
                                         <tr>
                                             <td>{{ $conflict['work_date'] }}</td>
                                             <td>
-                                                <span class="employee-conflict-pill" style="background:#f1f5f9;color:#334155;">
+                                                <span class="employee-conflict-pill" style="background:#f4f0f8;color:#6b5a8e;">
                                                     {{ count($conflict['changes']) }}
                                                 </span>
                                             </td>
@@ -364,3 +305,4 @@
         </div>
     @endif
 </x-filament-panels::page>
+

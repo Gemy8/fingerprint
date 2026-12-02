@@ -34,7 +34,7 @@ class AttendanceDailyReportService
         $holidayDates = $this->officialHolidayDates($companyId, $reportType, $workDate, $periodStart, $periodEnd);
 
         $rows = Attendance::query()
-            ->with(['employee.department', 'employee.shift', 'employee.shifts', 'overtimeApprover'])
+            ->with(['employee.department', 'employee.shift', 'employee.shifts', 'shift', 'overtimeApprover'])
             ->where('company_id', $companyId)
             ->when($departmentId > 0, fn ($builder) => $builder->whereHas('employee', fn ($employeeBuilder) => $employeeBuilder->where('department_id', $departmentId)))
             ->when($shiftId > 0, function ($builder) use ($shiftId) {
@@ -128,6 +128,65 @@ class AttendanceDailyReportService
             || is_null($attendance->check_out_time);
     }
 
+    /**
+     * Status label for a row: adds the missing punch next to late / early leave.
+     */
+    public function rowStatusLabel(Attendance $attendance): string
+    {
+        $status = (string) $attendance->status;
+
+        if (in_array($status, ['holiday', 'leave', 'rejected_leave', 'off_day', 'absent', 'wrong_shift'], true)) {
+            return $this->statusLabel($status);
+        }
+
+        $parts = [];
+
+        if ((int) $attendance->late_minutes > 0) {
+            $parts[] = 'متأخر';
+        }
+
+        if ((int) $attendance->early_leave_minutes > 0) {
+            $parts[] = 'خروج مبكر';
+        }
+
+        if ($status === 'missing_check_in' || is_null($attendance->check_in_time)) {
+            $parts[] = 'لا توجد بصمة دخول';
+        } elseif ($status === 'missing_check_out' || is_null($attendance->check_out_time)) {
+            $parts[] = 'لا توجد بصمة خروج';
+        }
+
+        return $parts === [] ? $this->statusLabel($status) : implode(' + ', $parts);
+    }
+
+    /**
+     * Minutes as HH:MM (e.g. 00:45, 01:30). Returns "-" when there is no value.
+     */
+    public function formatMinutes(mixed $minutes): string
+    {
+        $minutes = (int) $minutes;
+
+        if ($minutes <= 0) {
+            return '-';
+        }
+
+        return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
+    }
+
+    /**
+     * Fingerprint code of the employee (falls back to the employee code when empty).
+     */
+    public function fingerprintCode(Attendance $attendance): string
+    {
+        $employee = $attendance->employee;
+        $code = trim((string) ($employee?->biometric_code ?? ''));
+
+        if ($code === '') {
+            $code = trim((string) ($employee?->employee_code ?? ''));
+        }
+
+        return $code === '' ? '-' : $code;
+    }
+
     public function statusLabel(string $status): string
     {
         return match ($status) {
@@ -181,3 +240,4 @@ class AttendanceDailyReportService
             ->values();
     }
 }
+
