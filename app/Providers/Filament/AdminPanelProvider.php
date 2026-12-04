@@ -37,6 +37,26 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Orange,
             ])
             ->font('Cairo')
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): HtmlString => new HtmlString(<<<'HTML'
+                <style>
+                    @media (hover: none) and (pointer: coarse) {
+                        input, select, textarea, .fi-input, .fi-select-input {
+                            font-size: 16px !important;
+                        }
+                    }
+                </style>
+                <script>
+                    (function () {
+                        var m = document.querySelector('meta[name=viewport]');
+                        var c = 'width=device-width, initial-scale=1, maximum-scale=1';
+                        if (m) { m.setAttribute('content', c); }
+                        else { m = document.createElement('meta'); m.name = 'viewport'; m.content = c; document.head.appendChild(m); }
+                    })();
+                </script>
+HTML),
+            )
             ->defaultAvatarProvider(IllustratedAvatarProvider::class)
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
@@ -305,6 +325,7 @@ HTML),
             ]);
     }
 }
+
 
 
 

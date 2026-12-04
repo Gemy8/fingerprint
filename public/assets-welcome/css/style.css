@@ -1,5 +1,5 @@
 :root {
-    --bg: #f5f9ff;
+    --bg: #fcfcfb;
     --dots :#d6dae275;
     --surface: #fff;
     --text: #0f2347;
@@ -822,5 +822,294 @@ html[dir="ltr"] .whatsapp-float {
 
     html[dir="ltr"] .whatsapp-float {
         right: 16px;
+    }
+}
+
+
+
+/* =========================================================
+   WELCOME CONTENT UPGRADE (Dec 2026)
+   Same visual style; adds badge, stats strip, grouped features,
+   benefits, steps, video, FAQ and contact actions.
+   ========================================================= */
+html[lang="ar"] .en,
+html[lang="en"] .ar {
+    display: none !important
+}
+
+.badge-pill {
+    display: inline-block;
+    background: var(--soft);
+    color: var(--primary);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    padding: 2px 14px;
+    font-size: .85rem;
+    font-weight: 700;
+    margin-bottom: 14px
+}
+
+.hero-points {
+    list-style: none;
+    padding: 0;
+    margin: 22px 0 0;
+    display: grid;
+    gap: 6px
+}
+
+.hero-points li {
+    color: var(--muted);
+    font-size: .95rem;
+    display: flex;
+    align-items: center;
+    gap: 8px
+}
+
+.hero-points i {
+    color: #1ba755
+}
+
+.mini-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 22px
+}
+
+.mini-stats div {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 6px
+}
+
+.mini-stats b {
+    display: block;
+    font-size: 1.15rem;
+    color: var(--primary);
+    direction: ltr
+}
+
+.mini-stats small {
+    color: var(--muted);
+    font-size: .78rem
+}
+
+.stats-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 22px;
+    box-shadow: var(--shadow)
+}
+
+.stats-strip div {
+    text-align: center;
+    display: grid;
+    gap: 2px;
+    justify-items: center
+}
+
+.stats-strip i {
+    font-size: 1.5rem;
+    color: var(--primary);
+    margin-bottom: 4px
+}
+
+.stats-strip b {
+    font-size: 1rem
+}
+
+.stats-strip small {
+    color: var(--muted)
+}
+
+.feature-group {
+    margin-top: 34px
+}
+
+.feature-group:first-of-type {
+    margin-top: 0
+}
+
+.group-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px
+}
+
+.group-ico {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--primary), var(--primary2));
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 1.3rem;
+    flex: 0 0 auto
+}
+
+.group-head h3 {
+    font-size: 1.25rem;
+    line-height: 1.3
+}
+
+.group-head p {
+    color: var(--muted);
+    font-size: .92rem
+}
+
+.benefits {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    gap: 20px
+}
+
+.benefit {
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 26px;
+    text-align: center
+}
+
+.benefit i {
+    font-size: 1.8rem;
+    color: var(--primary);
+    margin-bottom: 10px
+}
+
+.benefit h3 {
+    font-size: 1.1rem;
+    margin-bottom: 4px
+}
+
+.benefit p {
+    color: var(--muted);
+    font-size: .95rem
+}
+
+.steps {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr))
+}
+
+.video-frame {
+    max-width: 860px;
+    margin: 0 auto;
+    aspect-ratio: 16 / 9;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #000;
+    box-shadow: var(--shadow)
+}
+
+.video-frame iframe,
+.video-frame video {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block
+}
+
+.faq {
+    max-width: 780px;
+    margin: 0 auto;
+    display: grid;
+    gap: 12px
+}
+
+.faq details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 4px 20px
+}
+
+.faq summary {
+    cursor: pointer;
+    font-weight: 700;
+    padding: 14px 0;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px
+}
+
+.faq summary::-webkit-details-marker {
+    display: none
+}
+
+.faq summary::after {
+    content: "+";
+    font-size: 1.4rem;
+    color: var(--primary);
+    line-height: 1
+}
+
+.faq details[open] summary::after {
+    content: "\2212"
+}
+
+.faq details p {
+    color: var(--muted);
+    padding-bottom: 14px
+}
+
+.final-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center
+}
+
+.final .btn.ghost {
+    background: transparent;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .6)
+}
+
+.final .btn.ghost:hover {
+    background: rgba(255, 255, 255, .15)
+}
+
+.final .final-phone {
+    margin: 18px 0 0
+}
+
+.final .final-phone a {
+    color: #fff;
+    font-weight: 800;
+    text-decoration: none
+}
+
+@media (max-width: 800px) {
+    .stats-strip {
+        grid-template-columns: repeat(2, 1fr)
+    }
+
+    .hero-points {
+        justify-items: center
+    }
+}
+
+@media (max-width: 600px) {
+    .stats-strip {
+        padding: 16px;
+        gap: 12px
+    }
+
+    .final-actions .btn {
+        flex: 1 1 140px
+    }
+
+    .group-head h3 {
+        font-size: 1.1rem
     }
 }
