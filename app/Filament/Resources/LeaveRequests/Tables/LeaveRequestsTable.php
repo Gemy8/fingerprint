@@ -69,6 +69,7 @@ class LeaveRequestsTable
             ->recordUrl(fn ($record): string => \App\Filament\Resources\LeaveRequests\LeaveRequestResource::getUrl('edit', ['record' => $record]))
             ->recordActions([
                 Action::make('approve')
+                    ->extraAttributes(['class' => 'rb-primary'])
                     ->label('اعتماد')
                     ->icon('heroicon-m-check-badge')
                     ->color('success')
@@ -92,6 +93,7 @@ class LeaveRequestsTable
                         self::syncAttendanceStatus($record, 'leave', 'إجازة معتمدة');
                     }),
                 Action::make('reject')
+                    ->extraAttributes(['class' => 'rb-danger'])
                     ->label('رفض')
                     ->icon('heroicon-m-x-circle')
                     ->color('danger')
@@ -110,6 +112,7 @@ class LeaveRequestsTable
                         self::syncAttendanceStatus($record, 'rejected_leave', 'إجازة مرفوضة');
                     }),
                 Action::make('returnPending')
+                    ->extraAttributes(['class' => 'rb-cancel'])
                     ->label('إرجاع للمراجعة')
                     ->icon('heroicon-m-arrow-uturn-left')
                     ->color('gray')
@@ -259,3 +262,4 @@ class LeaveRequestsTable
         }
     }
 }
+

@@ -9,6 +9,7 @@ use App\Filament\Resources\Permissions\Pages\ListPermissions;
 use BackedEnum;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -30,17 +31,23 @@ class PermissionResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('name')
-                ->label('كود الصلاحية')
-                ->required()
-                ->unique(ignoreRecord: true),
-            TextInput::make('display_name')
-                ->label('اسم الصلاحية بالعربي')
-                ->required(),
-            TextInput::make('guard_name')
-                ->label('الحماية')
-                ->default('web')
-                ->required(),
+            Section::make('بيانات الصلاحية')
+                ->icon('heroicon-o-key')
+                ->columns(2)
+                ->columnSpanFull()
+                ->schema([
+                    TextInput::make('name')
+                        ->label('كود الصلاحية')
+                        ->required()
+                        ->unique(ignoreRecord: true),
+                    TextInput::make('display_name')
+                        ->label('اسم الصلاحية بالعربي')
+                        ->required(),
+                    TextInput::make('guard_name')
+                        ->label('الحماية')
+                        ->default('web')
+                        ->required(),
+                ]),
         ]);
     }
 
@@ -48,9 +55,9 @@ class PermissionResource extends Resource
     {
         return $table
             ->columns([
-            TextColumn::make('display_name')->label('الاسم بالعربي')->searchable(),
-            TextColumn::make('name')->label('الكود')->searchable(),
-            TextColumn::make('guard_name')->label('الحماية'),
+                TextColumn::make('display_name')->label('الاسم بالعربي')->searchable(),
+                TextColumn::make('name')->label('الكود')->searchable(),
+                TextColumn::make('guard_name')->label('الحماية'),
             ])
             ->recordUrl(fn ($record): string => static::getUrl('edit', ['record' => $record]));
     }

@@ -15,6 +15,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -35,52 +36,56 @@ class EmployeeLoanResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('company_id')
-                ->label('الشركة')
-                ->options(fn () => Company::query()->pluck('name', 'id'))
-                ->live()
-                ->default(fn (): ?int => self::defaultCompanyId())
-                ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
-                ->dehydrated()
-                ->required(),
+            Section::make('بيانات السلفة')
+                ->columns(2)
+                ->schema([
+                Select::make('company_id')
+                    ->label('الشركة')
+                    ->options(fn () => Company::query()->pluck('name', 'id'))
+                    ->live()
+                    ->default(fn (): ?int => self::defaultCompanyId())
+                    ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
+                    ->dehydrated()
+                    ->required(),
 
-            Select::make('employee_id')
-                ->label('الموظف')
-                ->options(fn ($get) => Employee::query()
-                    ->when($get('company_id'), fn ($q, $id) => $q->where('company_id', $id))
-                    ->pluck('name', 'id'))
-                ->searchable()
-                ->preload()
-                ->required(),
+                Select::make('employee_id')
+                    ->label('الموظف')
+                    ->options(fn ($get) => Employee::query()
+                        ->when($get('company_id'), fn ($q, $id) => $q->where('company_id', $id))
+                        ->pluck('name', 'id'))
+                    ->searchable()
+                    ->preload()
+                    ->required(),
 
-            TextInput::make('amount')
-                ->label('مبلغ السلفة')
-                ->numeric()
-                ->required()
-                ->live(),
+                TextInput::make('amount')
+                    ->label('مبلغ السلفة')
+                    ->numeric()
+                    ->required()
+                    ->live(),
 
-            TextInput::make('installment_months')
-                ->label('عدد شهور التقسيط')
-                ->numeric()
-                ->required()
-                ->live(),
+                TextInput::make('installment_months')
+                    ->label('عدد شهور التقسيط')
+                    ->numeric()
+                    ->required()
+                    ->live(),
 
-            TextInput::make('monthly_installment')
-                ->label('القسط الشهري')
-                ->numeric()
-                ->default(0)
-                ->helperText('يمكن تركه وسيتم حسابه تلقائيًا من المبلغ/الشهور'),
+                TextInput::make('monthly_installment')
+                    ->label('القسط الشهري')
+                    ->numeric()
+                    ->default(0)
+                    ->helperText('يمكن تركه وسيتم حسابه تلقائيًا من المبلغ/الشهور'),
 
-            DatePicker::make('start_date')
-                ->label('تاريخ بداية الخصم')
-                ->required(),
+                DatePicker::make('start_date')
+                    ->label('تاريخ بداية الخصم')
+                    ->required(),
 
-            Toggle::make('is_active')
-                ->label('الحالة')
-                ->default(true),
+                Toggle::make('is_active')
+                    ->label('الحالة')
+                    ->default(true),
 
-            TextInput::make('notes')
-                ->label('ملاحظات'),
+                TextInput::make('notes')
+                    ->label('ملاحظات'),
+                ]),
         ]);
     }
 
@@ -141,3 +146,4 @@ class EmployeeLoanResource extends Resource
         return count($companyIds) === 1 ? (int) $companyIds[0] : null;
     }
 }
+

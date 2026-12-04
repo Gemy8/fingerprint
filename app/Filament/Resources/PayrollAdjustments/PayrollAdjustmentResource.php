@@ -16,6 +16,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\RecordActionsPosition;
@@ -37,61 +38,62 @@ class PayrollAdjustmentResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('company_id')
-                ->label('الشركة')
-                ->options(fn () => Company::query()->pluck('name', 'id'))
-                ->live()
-                ->default(fn (): ?int => self::defaultCompanyId())
-                ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
-                ->dehydrated()
-                ->required(),
-
-            Select::make('employee_id')
-                ->label('الموظف')
-                ->options(fn ($get) => Employee::query()
-                    ->when($get('company_id'), fn ($q, $id) => $q->where('company_id', $id))
-                    ->pluck('name', 'id'))
-                ->searchable()
-                ->preload()
-                ->required(),
-
-            Select::make('type')
-                ->label('النوع')
-                ->options([
-                    'monthly_bonus' => 'مكافأة شهرية',
-                    'admin_deduction' => 'خصم إداري',
-                    'cl_deduction' => 'خصم CL',
-                ])
-                ->live()
-                ->required(),
-
-            Grid::make(2)
+            Section::make('بيانات المكافأة / الخصم')
+                ->columns(2)
                 ->schema([
-                    Toggle::make('is_paid_bonus')
-                        ->label('مكافأة مدفوعة')
-                        ->default(false)
-                        ->helperText('عند تفعيلها لن يتم حساب المكافأة ضمن المرتبات.')
-                        ->visible(fn (callable $get): bool => $get('type') === 'monthly_bonus'),
+                Select::make('company_id')
+                    ->label('الشركة')
+                    ->options(fn () => Company::query()->pluck('name', 'id'))
+                    ->live()
+                    ->default(fn (): ?int => self::defaultCompanyId())
+                    ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
+                    ->dehydrated()
+                    ->required(),
+
+                Select::make('employee_id')
+                    ->label('الموظف')
+                    ->options(fn ($get) => Employee::query()
+                        ->when($get('company_id'), fn ($q, $id) => $q->where('company_id', $id))
+                        ->pluck('name', 'id'))
+                    ->searchable()
+                    ->preload()
+                    ->required(),
+
+                Select::make('type')
+                    ->label('النوع')
+                    ->options([
+                        'monthly_bonus' => 'مكافأة شهرية',
+                        'admin_deduction' => 'خصم إداري',
+                        'cl_deduction' => 'خصم CL',
+                    ])
+                    ->live()
+                    ->required(),
+
+                Toggle::make('is_paid_bonus')
+                    ->label('مكافأة مدفوعة')
+                    ->default(false)
+                    ->helperText('عند تفعيلها لن يتم حساب المكافأة ضمن المرتبات.')
+                    ->visible(fn (callable $get): bool => blank($get('type')) || $get('type') === 'monthly_bonus'),
+
+                TextInput::make('amount')
+                    ->numeric()
+                    ->required()
+                    ->prefix('EGP')
+                    ->label('المبلغ'),
+
+                DatePicker::make('effective_from')
+                    ->required()
+                    ->label('تاريخ السريان'),
+
+                DatePicker::make('effective_to')
+                    ->label('تاريخ الانتهاء'),
+
+                Toggle::make('is_active')
+                    ->default(true)
+                    ->label('الحالة'),
+
+                TextInput::make('notes')->label('ملاحظات'),
                 ]),
-
-            TextInput::make('amount')
-                ->numeric()
-                ->required()
-                ->prefix('EGP')
-                ->label('المبلغ'),
-
-            DatePicker::make('effective_from')
-                ->required()
-                ->label('تاريخ السريان'),
-
-            DatePicker::make('effective_to')
-                ->label('تاريخ الانتهاء'),
-
-            Toggle::make('is_active')
-                ->default(true)
-                ->label('الحالة'),
-
-            TextInput::make('notes')->label('ملاحظات'),
         ]);
     }
 
@@ -121,7 +123,7 @@ class PayrollAdjustmentResource extends Resource
             ])
             ->recordUrl(fn ($record): string => static::getUrl('edit', ['record' => $record]))
             ->recordActions([
-                DeleteAction::make(),
+                DeleteAction::make()->extraAttributes(['class' => 'rb-danger']),
             ], position: RecordActionsPosition::AfterColumns)
             ->toolbarActions([
                 BulkActionGroup::make([

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Companies\Pages;
 
+use App\Filament\Resources\Companies\CompaniesStyle;
 use App\Filament\Resources\Companies\CompanyResource;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
@@ -10,10 +11,15 @@ class ViewCompany extends ViewRecord
 {
     protected static string $resource = CompanyResource::class;
 
+    public function boot(): void
+    {
+        CompaniesStyle::register();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
-            EditAction::make(),
+            EditAction::make()->extraAttributes(['class' => 'rb-primary']),
         ];
     }
 }

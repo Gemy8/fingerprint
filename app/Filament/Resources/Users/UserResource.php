@@ -15,6 +15,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\IconColumn;
@@ -95,36 +96,46 @@ class UserResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('name')
-                ->label('الاسم')
-                ->required(),
-            TextInput::make('email')
-                ->label('البريد الإلكتروني')
-                ->email()
-                ->required()
-                ->unique(ignoreRecord: true),
-            TextInput::make('password')
-                ->label('كلمة المرور')
-                ->password()
-                ->dehydrateStateUsing(fn ($state) => filled($state) ? Hash::make($state) : null)
-                ->dehydrated(fn ($state) => filled($state))
-                ->required(fn (string $operation): bool => $operation === 'create'),
-            Select::make('company_id')
-                ->label('الشركة')
-                ->options(fn () => Company::query()->pluck('name', 'id'))
-                ->searchable(),
-            CheckboxList::make('companies')
-                ->label('الشركات التابعة')
-                ->relationship('companies', 'name')
-                ->columns(2),
-            CheckboxList::make('roles')
-                ->label('الأدوار')
-                ->options(fn () => Role::query()->pluck('name', 'name'))
-                ->columns(2),
-            Toggle::make('status')
-                ->label('نشط')
-                ->default(true)
-                ->disabled(fn (?User $record): bool => $record?->id === auth()->id()),
+            Section::make('بيانات المستخدم')
+                ->icon('heroicon-o-user')
+                ->columns(2)
+                ->schema([
+                TextInput::make('name')
+                    ->label('الاسم')
+                    ->required(),
+                TextInput::make('email')
+                    ->label('البريد الإلكتروني')
+                    ->email()
+                    ->required()
+                    ->unique(ignoreRecord: true),
+                TextInput::make('password')
+                    ->label('كلمة المرور')
+                    ->password()
+                    ->dehydrateStateUsing(fn ($state) => filled($state) ? Hash::make($state) : null)
+                    ->dehydrated(fn ($state) => filled($state))
+                    ->required(fn (string $operation): bool => $operation === 'create'),
+                Select::make('company_id')
+                    ->label('الشركة')
+                    ->options(fn () => Company::query()->pluck('name', 'id'))
+                    ->searchable(),
+                Toggle::make('status')
+                    ->label('نشط')
+                    ->default(true)
+                    ->disabled(fn (?User $record): bool => $record?->id === auth()->id()),
+                ]),
+            Section::make('الشركات والأدوار')
+                ->icon('heroicon-o-building-office')
+                ->columns(2)
+                ->schema([
+                CheckboxList::make('companies')
+                    ->label('الشركات التابعة')
+                    ->relationship('companies', 'name')
+                    ->columns(2),
+                CheckboxList::make('roles')
+                    ->label('الأدوار')
+                    ->options(fn () => Role::query()->pluck('name', 'name'))
+                    ->columns(2),
+                ]),
         ]);
     }
 
@@ -211,3 +222,4 @@ class UserResource extends Resource
             || $record->companies()->whereIn('companies.id', $companyIds)->exists();
     }
 }
+

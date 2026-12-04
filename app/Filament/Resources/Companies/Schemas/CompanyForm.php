@@ -21,33 +21,40 @@ class CompanyForm
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->label('اسم الشركة')
-                    ->required()
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(fn ($state, callable $set) => $set('slug', Str::slug($state) ?: Str::random(8))),
+                Section::make('بيانات الشركة')
+                    ->icon('heroicon-o-building-office-2')
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('اسم الشركة')
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn ($state, callable $set) => $set('slug', Str::slug($state) ?: Str::random(8))),
 
-                Hidden::make('slug'),
+                        Hidden::make('slug'),
 
-                TextInput::make('email')
-                    ->email()
-                    ->label('البريد الإلكتروني'),
+                        TextInput::make('email')
+                            ->email()
+                            ->label('البريد الإلكتروني'),
 
-                TextInput::make('phone')
-                    ->label('رقم الهاتف'),
+                        TextInput::make('phone')
+                            ->label('رقم الهاتف'),
 
-                TextInput::make('address')
-                    ->label('العنوان'),
+                        TextInput::make('address')
+                            ->label('العنوان'),
 
-                FileUpload::make('logo')
-                    ->label('لوجو الشركة')
-                    ->image()
-                    ->directory('companies/logos'),
+                        DatePicker::make('subscription_end')
+                            ->label('نهاية الاشتراك')
+                            ->required(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false)
+                            ->visible(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false),
 
-                DatePicker::make('subscription_end')
-                    ->label('نهاية الاشتراك')
-                    ->required(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false)
-                    ->visible(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false),
+                        FileUpload::make('logo')
+                            ->label('لوجو الشركة')
+                            ->image()
+                            ->directory('companies/logos')
+                            ->columnSpanFull(),
+                    ])
+                    ->columns(2)
+                    ->columnSpanFull(),
 
                 Section::make('بيانات الخطة')
                     ->schema([
@@ -77,16 +84,21 @@ class CompanyForm
                 Placeholder::make('subscription_note')
                     ->label('بيانات الاشتراك')
                     ->content('الخطة وتاريخ نهاية الاشتراك يظهران للسوبر أدمن فقط.')
+                    ->columnSpanFull()
                     ->visible(fn (): bool => ! (auth()->user()?->hasRole('super_admin') ?? false)),
 
-                Textarea::make('notes')
-                    ->label('ملاحظات')
-                    ->rows(4)
-                    ->columnSpanFull(),
+                Section::make('ملاحظات وحالة الشركة')
+                    ->schema([
+                        Textarea::make('notes')
+                            ->label('ملاحظات')
+                            ->rows(4)
+                            ->columnSpanFull(),
 
-                Toggle::make('status')
-                    ->label('نشطة')
-                    ->default(true),
+                        Toggle::make('status')
+                            ->label('نشطة')
+                            ->default(true),
+                    ])
+                    ->columnSpanFull(),
             ])
             ->columns(2);
     }

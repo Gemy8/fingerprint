@@ -14,8 +14,11 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 use UnitEnum;
 
 class PayrollSettings extends Page implements HasForms
@@ -31,6 +34,20 @@ class PayrollSettings extends Page implements HasForms
     protected string $view = 'filament.pages.payroll-settings';
 
     protected static ?string $permissionName = 'payroll_settings.manage';
+
+    public function boot(): void
+    {
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::PAGE_START,
+            fn (): HtmlString => new HtmlString('<style>body.payroll-settings-page .fi-section{background:#fff!important;border-radius:14px!important;border:1px solid #e5e7eb!important;border-top:4px solid #6366f1!important;box-shadow:0 1px 6px rgba(15,23,42,.06)!important;overflow:hidden}body.payroll-settings-page .fi-section-header{background:#eef2ff!important;padding:12px 18px!important}body.payroll-settings-page .fi-section-header-heading{color:#312e81!important;font-weight:700!important}body.payroll-settings-page .fi-fo-field-label-content,body.payroll-settings-page .fi-fo-field-wrp label span{color:#1f2937!important}body.payroll-settings-page .fi-input-wrp{border-radius:10px!important;background:#fff!important}body.payroll-settings-page .fi-input,body.payroll-settings-page .fi-select-input{color:#111827!important}body.payroll-settings-page .rb-primary,body.payroll-settings-page .rb-soft,body.payroll-settings-page .rb-cancel,body.payroll-settings-page .rb-danger{border:0!important;outline:none!important;box-shadow:none!important;border-radius:10px!important;padding:6px 16px!important;margin:2px 3px!important}body.payroll-settings-page .rb-primary{background:#4338ca!important;color:#fff!important}body.payroll-settings-page .rb-primary:hover{background:#3730a3!important}body.payroll-settings-page .rb-soft{background:#c7d2fe!important;color:#312e81!important}body.payroll-settings-page .rb-soft:hover{background:#a5b4fc!important}body.payroll-settings-page .rb-cancel{background:#fff!important;color:#374151!important}body.payroll-settings-page .rb-cancel:hover{background:#f3f4f6!important}body.payroll-settings-page .rb-danger{background:#fee2e2!important;color:#991b1b!important}body.payroll-settings-page .rb-danger:hover{background:#fecaca!important}body.payroll-settings-page .fi-form-actions,body.payroll-settings-page .fi-ac{gap:8px!important}</style>'),
+            scopes: static::class,
+        );
+    }
+
+    public function getExtraBodyAttributes(): array
+    {
+        return ['class' => 'payroll-settings-page'];
+    }
 
     public ?array $data = [];
 
@@ -221,3 +238,4 @@ class PayrollSettings extends Page implements HasForms
         ]);
     }
 }
+

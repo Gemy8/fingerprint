@@ -274,6 +274,10 @@ class AdminPanelProvider extends PanelProvider
 </style>
 HTML),
             )
+            ->renderHook(
+                'panels::page.header.actions.after',
+                fn (): string => view('filament.partials.page-tutorial-button')->render(),
+            )
             ->brandName('بصمة')
             ->brandLogo(asset('images/logo.png'))
             ->darkModeBrandLogo(asset('images/logo-dark.png'))
@@ -301,5 +305,6 @@ HTML),
             ]);
     }
 }
+
 
 

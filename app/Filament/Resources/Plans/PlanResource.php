@@ -10,6 +10,7 @@ use BackedEnum;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -59,25 +60,30 @@ class PlanResource extends Resource
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->label('اسم الخطة')
-                    ->required(),
-                TextInput::make('employee_limit')
-                    ->label('عدد المشتركين')
-                    ->numeric()
-                    ->required(),
-                TextInput::make('price')
-                    ->label('سعر الخطة')
-                    ->numeric()
-                    ->required(),
-                TextInput::make('discount')
-                    ->label('الخصم')
-                    ->numeric()
-                    ->default(0),
-                Hidden::make('duration')
-                    ->default(30),
-            ])
-            ->columns(2);
+                Section::make('بيانات الخطة')
+                    ->icon('heroicon-o-rectangle-stack')
+                    ->columns(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('اسم الخطة')
+                            ->required(),
+                        TextInput::make('employee_limit')
+                            ->label('عدد المشتركين')
+                            ->numeric()
+                            ->required(),
+                        TextInput::make('price')
+                            ->label('سعر الخطة')
+                            ->numeric()
+                            ->required(),
+                        TextInput::make('discount')
+                            ->label('الخصم')
+                            ->numeric()
+                            ->default(0),
+                        Hidden::make('duration')
+                            ->default(30),
+                    ]),
+            ]);
     }
 
     public static function table(Table $table): Table

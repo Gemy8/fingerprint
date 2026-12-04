@@ -14,6 +14,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -64,51 +65,63 @@ class DashboardAnnouncementResource extends Resource
     {
         return $schema
             ->components([
-                TextInput::make('title')
-                    ->label('العنوان')
-                    ->required()
-                    ->maxLength(255),
-                Textarea::make('message')
-                    ->label('الملاحظات / محتوى الإعلان')
-                    ->required()
-                    ->rows(4)
-                    ->columnSpanFull(),
-                Select::make('color')
-                    ->label('اللون')
-                    ->options([
-                        'blue' => 'أزرق',
-                        'green' => 'أخضر',
-                        'yellow' => 'أصفر',
-                        'red' => 'أحمر',
-                    ])
-                    ->default('blue')
-                    ->required(),
-                Select::make('scope')
-                    ->label('نطاق الظهور')
-                    ->options([
-                        'all' => 'كل الشركات',
-                        'company' => 'شركة واحدة',
-                    ])
-                    ->default('all')
-                    ->live()
-                    ->required(),
-                Select::make('company_id')
-                    ->label('الشركة')
-                    ->options(fn () => Company::query()->withoutGlobalScopes()->pluck('name', 'id'))
-                    ->searchable()
-                    ->visible(fn (callable $get): bool => $get('scope') === 'company')
-                    ->required(fn (callable $get): bool => $get('scope') === 'company'),
-                DateTimePicker::make('starts_at')
-                    ->label('يبدأ من')
-                    ->seconds(false),
-                DateTimePicker::make('ends_at')
-                    ->label('ينتهي في')
-                    ->seconds(false),
-                Toggle::make('is_active')
-                    ->label('مفعّل')
-                    ->default(false),
+                Section::make('محتوى الإعلان')
+                    ->icon('heroicon-o-megaphone')
+                    ->columns(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        TextInput::make('title')
+                            ->label('العنوان')
+                            ->required()
+                            ->maxLength(255),
+                        Select::make('color')
+                            ->label('اللون')
+                            ->options([
+                                'blue' => 'أزرق',
+                                'green' => 'أخضر',
+                                'yellow' => 'أصفر',
+                                'red' => 'أحمر',
+                            ])
+                            ->default('blue')
+                            ->required(),
+                        Textarea::make('message')
+                            ->label('الملاحظات / محتوى الإعلان')
+                            ->required()
+                            ->rows(4)
+                            ->columnSpanFull(),
+                    ]),
+                Section::make('الظهور والتوقيت')
+                    ->icon('heroicon-o-clock')
+                    ->columns(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        Select::make('scope')
+                            ->label('نطاق الظهور')
+                            ->options([
+                                'all' => 'كل الشركات',
+                                'company' => 'شركة واحدة',
+                            ])
+                            ->default('all')
+                            ->live()
+                            ->required(),
+                        Select::make('company_id')
+                            ->label('الشركة')
+                            ->options(fn () => Company::query()->withoutGlobalScopes()->pluck('name', 'id'))
+                            ->searchable()
+                            ->visible(fn (callable $get): bool => $get('scope') === 'company')
+                            ->required(fn (callable $get): bool => $get('scope') === 'company'),
+                        DateTimePicker::make('starts_at')
+                            ->label('يبدأ من')
+                            ->seconds(false),
+                        DateTimePicker::make('ends_at')
+                            ->label('ينتهي في')
+                            ->seconds(false),
+                        Toggle::make('is_active')
+                            ->label('مفعّل')
+                            ->default(false),
+                    ]),
             ])
-            ->columns(2);
+            ->columns(1);
     }
 
     public static function table(Table $table): Table

@@ -4,8 +4,10 @@ namespace App\Filament\Resources\Employees\Pages;
 
 use App\Filament\Resources\Employees\Concerns\HandlesShiftAssignments;
 use App\Filament\Resources\Employees\EmployeeResource;
+use App\Filament\Resources\Employees\EmployeesStyle;
 use App\Models\Company;
 use App\Services\SubscriptionService;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Validation\ValidationException;
@@ -15,6 +17,26 @@ class CreateEmployee extends CreateRecord
     use HandlesShiftAssignments;
 
     protected static string $resource = EmployeeResource::class;
+
+    public function boot(): void
+    {
+        EmployeesStyle::register();
+    }
+
+    protected function getCreateFormAction(): Action
+    {
+        return parent::getCreateFormAction()->extraAttributes(['class' => 'rb-primary']);
+    }
+
+    protected function getCreateAnotherFormAction(): Action
+    {
+        return parent::getCreateAnotherFormAction()->extraAttributes(['class' => 'rb-soft']);
+    }
+
+    protected function getCancelFormAction(): Action
+    {
+        return parent::getCancelFormAction()->extraAttributes(['class' => 'rb-cancel']);
+    }
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
@@ -43,3 +65,4 @@ class CreateEmployee extends CreateRecord
         $this->syncAdditionalShifts($this->record);
     }
 }
+

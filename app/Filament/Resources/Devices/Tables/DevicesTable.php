@@ -3,11 +3,10 @@
 namespace App\Filament\Resources\Devices\Tables;
 
 use App\Filament\Pages\DeviceSyncReview;
+use App\Filament\Resources\Devices\Pages\ListDevices;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -53,9 +52,11 @@ class DevicesTable
                     ->label('مزامنة الآن')
                     ->icon('heroicon-m-arrow-path')
                     ->color('primary')
+                    ->extraAttributes([
+                        'class' => 'rb-soft',
+                        'onclick' => ListDevices::overlayJs('جاري الاتصال بجهاز البصمة...'),
+                    ])
                     ->url(fn ($record): string => DeviceSyncReview::getUrl(['device' => $record])),
-                ViewAction::make(),
-                EditAction::make(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

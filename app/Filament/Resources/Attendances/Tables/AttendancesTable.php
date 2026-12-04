@@ -133,7 +133,7 @@ class AttendancesTable
                 Action::make('approveOvertime')
                     ->label('اعتماد الإضافي')
                     ->icon('heroicon-m-check-badge')
-                    ->color('primary')
+                    ->extraAttributes(['class' => 'rb-green'])
                     ->visible(function ($record): bool {
                         static $graceByCompany = [];
 
@@ -159,7 +159,7 @@ class AttendancesTable
                 Action::make('unapproveOvertime')
                     ->label('إلغاء الاعتماد')
                     ->icon('heroicon-m-x-circle')
-                    ->color('gray')
+                    ->extraAttributes(['class' => 'rb-ghost'])
                     ->visible(fn ($record): bool => $record->status === 'overtime' && $record->overtime_approved_at)
                     ->action(function ($record): void {
                         $fallbackStatus = $record->check_in_time && $record->check_out_time
@@ -296,4 +296,5 @@ class AttendancesTable
         return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 }
+
 

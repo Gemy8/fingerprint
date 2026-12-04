@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Departments\Schemas;
 
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
 class DepartmentForm
@@ -12,20 +13,25 @@ class DepartmentForm
     {
         return $schema
             ->components([
-                Select::make('company_id')
-                    ->label('الشركة')
-                    ->relationship('company', 'name')
-                    ->searchable()
-                    ->preload()
-                    ->default(fn (): ?int => self::defaultCompanyId())
-                    ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
-                    ->dehydrated()
-                    ->required(),
+                Section::make('بيانات القسم')
+                    ->columns(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        Select::make('company_id')
+                            ->label('الشركة')
+                            ->relationship('company', 'name')
+                            ->searchable()
+                            ->preload()
+                            ->default(fn (): ?int => self::defaultCompanyId())
+                            ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
+                            ->dehydrated()
+                            ->required(),
 
-                TextInput::make('name')
-                    ->label('اسم القسم')
-                    ->required()
-                    ->maxLength(255),
+                        TextInput::make('name')
+                            ->label('اسم القسم')
+                            ->required()
+                            ->maxLength(255),
+                    ]),
             ]);
     }
 

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Devices\Schemas;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
 class DeviceForm
@@ -13,42 +14,47 @@ class DeviceForm
     {
         return $schema
             ->components([
-                Select::make('company_id')
-                    ->label('الشركة')
-                    ->relationship('company', 'name')
-                    ->searchable()
-                    ->preload()
-                    ->default(fn (): ?int => self::defaultCompanyId())
-                    ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
-                    ->dehydrated()
-                    ->required(),
+                Section::make('بيانات الجهاز')
+                    ->columns(2)
+                    ->columnSpanFull()
+                    ->schema([
+                    Select::make('company_id')
+                        ->label('الشركة')
+                        ->relationship('company', 'name')
+                        ->searchable()
+                        ->preload()
+                        ->default(fn (): ?int => self::defaultCompanyId())
+                        ->disabled(fn (): bool => ! self::shouldShowCompanySelect())
+                        ->dehydrated()
+                        ->required(),
 
-                TextInput::make('device_type')
-                    ->label('نوع الجهاز')
-                    ->required(),
+                    TextInput::make('device_type')
+                        ->label('نوع الجهاز')
+                        ->required(),
 
-                TextInput::make('serial_number')
-                    ->label('السيريال'),
+                    TextInput::make('serial_number')
+                        ->label('السيريال'),
 
-                TextInput::make('ip_address')
-                    ->label('IP')
-                    ->ip()
-                    ->required(),
+                    TextInput::make('ip_address')
+                        ->label('IP')
+                        ->ip()
+                        ->required(),
 
-                TextInput::make('port')
-                    ->label('البورت')
-                    ->numeric()
-                    ->default(4370),
+                    TextInput::make('port')
+                        ->label('البورت')
+                        ->numeric()
+                        ->default(4370),
 
-                TextInput::make('location')
-                    ->label('الموقع'),
+                    TextInput::make('location')
+                        ->label('الموقع'),
 
-                TextInput::make('model')
-                    ->label('الموديل'),
+                    TextInput::make('model')
+                        ->label('الموديل'),
 
-                Toggle::make('status')
-                    ->label('نشط')
-                    ->default(true),
+                    Toggle::make('status')
+                        ->label('نشط')
+                        ->default(true),
+                    ]),
             ])
             ->columns(2);
     }
@@ -81,3 +87,4 @@ class DeviceForm
         return count($companyIds) === 1 ? (int) $companyIds[0] : null;
     }
 }
+

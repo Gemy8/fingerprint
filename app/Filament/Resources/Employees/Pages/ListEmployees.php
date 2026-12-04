@@ -6,6 +6,7 @@ use App\Exports\EmployeeImportTemplateExport;
 use App\Filament\Concerns\ResolvesCompanyField;
 use App\Filament\Pages\BulkShiftAssignment;
 use App\Filament\Resources\Employees\EmployeeResource;
+use App\Filament\Resources\Employees\EmployeesStyle;
 use App\Imports\EmployeesImport;
 use App\Models\Company;
 use Filament\Actions\Action;
@@ -23,6 +24,11 @@ class ListEmployees extends ListRecords
 
     protected static string $resource = EmployeeResource::class;
 
+    public function boot(): void
+    {
+        EmployeesStyle::register();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -30,17 +36,20 @@ class ListEmployees extends ListRecords
                 ->label('تعيين ورديات جماعي')
                 ->icon('heroicon-o-calendar-days')
                 ->color('gray')
+                ->extraAttributes(['class' => 'rb-soft'])
                 ->url(BulkShiftAssignment::getUrl()),
             Action::make('downloadTemplate')
                 ->label('تحميل قالب Excel')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('gray')
+                ->extraAttributes(['class' => 'rb-soft'])
                 ->url(route('employees.import-template'))
                 ->openUrlInNewTab(),
             Action::make('importExcel')
                 ->label('استيراد Excel')
                 ->icon('heroicon-o-arrow-up-tray')
-                ->color('success')
+                ->color('gray')
+                ->extraAttributes(['class' => 'rb-soft'])
                 ->visible(fn (): bool => EmployeeResource::canCreate())
                 ->modalHeading('استيراد الموظفين من Excel')
                 ->modalSubmitActionLabel('استيراد')
@@ -71,8 +80,8 @@ class ListEmployees extends ListRecords
                         ->success()
                         ->send();
                 }),
-            CreateAction::make(),
-
+            CreateAction::make()
+                ->extraAttributes(['class' => 'rb-primary']),
         ];
     }
 }

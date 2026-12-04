@@ -14,7 +14,13 @@
         .imp-card .fi-input-wrp { border-radius:12px; background:#f8fafc; box-shadow:0 0 0 1px #e2e8f0; }
         .imp-card .fi-input-wrp:focus-within { background:#ffffff; box-shadow:0 0 0 2px #6366f1; }
         .imp-card .fi-fo-field-label-content { font-weight:600; color:#475569; }
-        .imp-card .fi-btn { border-radius:12px; font-weight:600; }
+        .imp-card .fi-btn { border-radius:12px !important; font-weight:600; transition:background .15s, box-shadow .15s; }
+        .imp-card .rb-primary { background:#6366f1 !important; color:#fff !important; box-shadow:0 4px 12px rgba(99,102,241,.28) !important; }
+        .imp-card .rb-primary:hover { background:#4f46e5 !important; }
+        .imp-card .rb-ghost { background:#fff !important; color:#475569 !important; box-shadow:inset 0 0 0 1px #e2e8f0 !important; }
+        .imp-card .rb-ghost:hover { background:#f8fafc !important; }
+        .imp-card .rb-green { background:#ecfdf5 !important; color:#047857 !important; box-shadow:inset 0 0 0 1px #a7f3d0 !important; }
+        .imp-card .rb-green:hover { background:#d1fae5 !important; }
         .imp-actions { margin-top:18px; padding-top:16px; border-top:1px solid #eef0f6; }
         .imp-success-title { font-size:.95rem; font-weight:700; color:#2f7d5b; }
         .imp-success-text { margin-top:4px; font-size:.85rem; color:#64748b; }
@@ -129,7 +135,7 @@
                     wire:loading.attr="disabled"
                     wire:target="processAttendanceFile"
                     icon="{{ $importPreview ? 'heroicon-m-check' : 'heroicon-m-arrow-up-tray' }}"
-                    class="inline-flex items-center self-center"
+                    class="inline-flex items-center self-center rb-primary"
                 >
                     {{ $importPreview ? 'تنفيذ الاستيراد' : 'رفع الملف' }}
                 </x-filament::button>
@@ -137,22 +143,20 @@
                 @if ($importPreview)
                     <x-filament::button
                         type="button"
-                        color="gray"
                         wire:click="setAllImportDecisions('keep_old')"
                         wire:loading.attr="disabled"
                         wire:target="setAllImportDecisions"
-                        class="inline-flex items-center self-center"
+                        class="inline-flex items-center self-center rb-ghost"
                     >
                         الاحتفاظ بالقديم
                     </x-filament::button>
 
                     <x-filament::button
                         type="button"
-                        color="warning"
                         wire:click="setAllImportDecisions('use_new')"
                         wire:loading.attr="disabled"
                         wire:target="setAllImportDecisions"
-                        class="inline-flex items-center self-center"
+                        class="inline-flex items-center self-center rb-green"
                     >
                         اعتماد الجديد
                     </x-filament::button>

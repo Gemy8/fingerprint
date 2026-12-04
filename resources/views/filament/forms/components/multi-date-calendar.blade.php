@@ -8,21 +8,21 @@
         .employee-date-calendar { border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; padding: 16px; direction: rtl; }
         .employee-date-calendar, .employee-date-calendar * { box-sizing: border-box; }
         .employee-date-calendar .employee-date-calendar__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-        .employee-date-calendar .employee-date-calendar__title { margin: 0; color: #172554; font-size: 1rem; font-weight: 700; text-align: center; }
-        .employee-date-calendar .employee-date-calendar__nav { border: 0; border-radius: 10px; background: #f1f5f9; color: #334155; cursor: pointer; font: inherit; font-size: .8125rem; font-weight: 600; line-height: 1.2; padding: 8px 12px; }
-        .employee-date-calendar .employee-date-calendar__nav:hover { background: #e2e8f0; }
+        .employee-date-calendar .employee-date-calendar__title { margin: 0; color: #312e81; font-size: 1rem; font-weight: 700; text-align: center; }
+        .employee-date-calendar .employee-date-calendar__nav { border: 0; outline: none; box-shadow: none; border-radius: 10px; background: #c7d2fe; color: #312e81; cursor: pointer; font: inherit; font-size: .8125rem; font-weight: 600; line-height: 1.2; padding: 6px 16px; margin: 2px 3px; }
+        .employee-date-calendar .employee-date-calendar__nav:hover { background: #a5b4fc; }
         .employee-date-calendar .employee-date-calendar__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-flow: row; gap: 6px; align-items: stretch; justify-items: stretch; }
         .employee-date-calendar .employee-date-calendar__grid--weekdays { margin-bottom: 6px; }
         .employee-date-calendar .employee-date-calendar__weekday { align-items: center; color: #64748b; display: flex; font-size: .75rem; font-weight: 700; height: 28px; justify-content: center; overflow: hidden; padding: 0; white-space: nowrap; }
         .employee-date-calendar .employee-date-calendar__cell { display: block; height: 40px; min-width: 0; overflow: hidden; }
         .employee-date-calendar .employee-date-calendar__day { align-items: center; background: #f8fafc; border: 1px solid transparent; border-radius: 10px; color: #334155; cursor: pointer; display: flex; font: inherit; font-size: .875rem; font-weight: 600; height: 100%; justify-content: center; line-height: 1; padding: 0; transition: background .15s, border-color .15s, color .15s; width: 100%; }
-        .employee-date-calendar .employee-date-calendar__day:hover { background: #eff6ff; border-color: #93c5fd; }
-        .employee-date-calendar .employee-date-calendar__day.is-selected { background: #2563eb; border-color: #2563eb; color: #fff; }
-        .employee-date-calendar .employee-date-calendar__day:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+        .employee-date-calendar .employee-date-calendar__day:hover { background: #eef2ff; border-color: #a5b4fc; }
+        .employee-date-calendar .employee-date-calendar__day.is-selected { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+        .employee-date-calendar .employee-date-calendar__day:focus-visible { outline: 2px solid #4338ca; outline-offset: 2px; }
         .employee-date-calendar .employee-date-calendar__summary { color: #64748b; font-size: .75rem; margin: 12px 0 0; }
         @media (max-width: 640px) {
             .employee-date-calendar { padding: 12px; }
-            .employee-date-calendar .employee-date-calendar__nav { font-size: .75rem; padding: 7px 8px; }
+            .employee-date-calendar .employee-date-calendar__nav { font-size: .75rem; padding: 6px 10px; }
             .employee-date-calendar .employee-date-calendar__weekday { font-size: .625rem; height: 24px; }
             .employee-date-calendar .employee-date-calendar__cell { height: 34px; }
             .employee-date-calendar .employee-date-calendar__day { font-size: .75rem; }

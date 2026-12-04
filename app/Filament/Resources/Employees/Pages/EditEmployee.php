@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Employees\Pages;
 
 use App\Filament\Resources\Employees\Concerns\HandlesShiftAssignments;
 use App\Filament\Resources\Employees\EmployeeResource;
+use App\Filament\Resources\Employees\EmployeesStyle;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
@@ -13,6 +15,21 @@ class EditEmployee extends EditRecord
     use HandlesShiftAssignments;
 
     protected static string $resource = EmployeeResource::class;
+
+    public function boot(): void
+    {
+        EmployeesStyle::register();
+    }
+
+    protected function getSaveFormAction(): Action
+    {
+        return parent::getSaveFormAction()->extraAttributes(['class' => 'rb-primary']);
+    }
+
+    protected function getCancelFormAction(): Action
+    {
+        return parent::getCancelFormAction()->extraAttributes(['class' => 'rb-cancel']);
+    }
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
@@ -74,8 +91,8 @@ class EditEmployee extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            ViewAction::make(),
-            DeleteAction::make(),
+            ViewAction::make()->extraAttributes(['class' => 'rb-soft']),
+            DeleteAction::make()->extraAttributes(['class' => 'rb-danger']),
         ];
     }
 
@@ -84,4 +101,5 @@ class EditEmployee extends EditRecord
         $this->syncAdditionalShifts($this->record);
     }
 }
+
 

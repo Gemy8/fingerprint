@@ -81,19 +81,22 @@ class ShiftForm
                     ])
                     ->columns(2),
 
-                CheckboxList::make('working_days')
-                    ->label('أيام العمل')
-                    ->options([
-                        'saturday' => 'السبت',
-                        'sunday' => 'الأحد',
-                        'monday' => 'الاثنين',
-                        'tuesday' => 'الثلاثاء',
-                        'wednesday' => 'الأربعاء',
-                        'thursday' => 'الخميس',
-                        'friday' => 'الجمعة',
-                    ])
-                    ->columns(4)
-                    ->default(['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday']),
+                Section::make('أيام العمل')
+                    ->schema([
+                        CheckboxList::make('working_days')
+                            ->hiddenLabel()
+                            ->options([
+                                'saturday' => 'السبت',
+                                'sunday' => 'الأحد',
+                                'monday' => 'الاثنين',
+                                'tuesday' => 'الثلاثاء',
+                                'wednesday' => 'الأربعاء',
+                                'thursday' => 'الخميس',
+                                'friday' => 'الجمعة',
+                            ])
+                            ->columns(4)
+                            ->default(['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday']),
+                    ]),
             ]);
     }
 

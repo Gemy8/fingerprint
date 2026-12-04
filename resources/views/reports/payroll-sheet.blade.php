@@ -15,7 +15,7 @@
         body {
             margin: 0;
             font-family: Tahoma, Arial, sans-serif;
-            background: #e5e7eb;
+            background: #f4f5f9;
             color: #0f172a;
         }
         .toolbar {
@@ -26,22 +26,24 @@
             flex-wrap: wrap;
             gap: 10px;
             padding: 14px 18px;
-            background: rgba(15, 23, 42, 0.94);
-            color: #fff;
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(15,23,42,.08), 0 6px 18px rgba(15,23,42,.06);
+            border-bottom: 3px solid #818cf8;
+            color: #0f172a;
             align-items: center;
         }
         .toolbar .meta {
             margin-inline-end: auto;
             font-size: 13px;
-            color: #cbd5e1;
+            color: #64748b;
         }
         .toolbar button,
         .toolbar a {
             border: 0;
-            border-radius: 8px;
-            padding: 10px 14px;
-            background: #fff;
-            color: #0f172a;
+            border-radius: 12px;
+            padding: 10px 16px;
+            background: #eef2ff;
+            color: #4338ca;
             font-size: 13px;
             font-weight: 700;
             text-decoration: none;
@@ -73,26 +75,27 @@
             page-break-after: auto;
         }
         .employee-card {
-            border: 1.5px solid #bfdbfe;
-            border-radius: 10px;
+            border: 0;
+            border-radius: 16px;
             padding: 0;
             display: flex;
             flex-direction: column;
             min-height: 88mm;
             overflow: hidden;
-            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-            box-shadow: 0 14px 30px -22px rgba(37, 99, 235, 0.28);
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(15,23,42,.08), 0 6px 18px rgba(15,23,42,.06), inset 0 4px 0 #818cf8;
         }
         .employee-card.employee-card--compact {
             min-height: auto;
             width: 100%;
             max-width: 82mm;
-            box-shadow: 0 14px 30px -22px rgba(37, 99, 235, 0.45);
+            box-shadow: 0 1px 3px rgba(15,23,42,.08), 0 6px 18px rgba(15,23,42,.06), inset 0 4px 0 #818cf8;
         }
         .receipt-header {
             padding: 4mm 4mm 3.2mm;
-            background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-            border-bottom: 1px solid #bfdbfe;
+            background: #eef2ff;
+            border-bottom: 1px solid #e0e7ff;
+            padding-top: 5mm;
         }
         .receipt-header__top {
             display: flex;
@@ -103,7 +106,7 @@
         .receipt-title {
             font-size: 13px;
             font-weight: 900;
-            color: #1e3a8a;
+            color: #3730a3;
             margin: 0 0 4px;
         }
         .receipt-company {
@@ -123,7 +126,7 @@
             border-radius: 10px;
             padding: 7px 8px;
             background: #fff;
-            border: 1px solid rgba(59, 130, 246, 0.22);
+            border: 1px solid #e0e7ff;
             box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8);
         }
         .receipt-net-box .k {
@@ -134,7 +137,7 @@
         .receipt-net-box .v {
             font-size: 14px;
             font-weight: 900;
-            color: #1d4ed8;
+            color: #4338ca;
             line-height: 1.1;
         }
         .receipt-body {
@@ -165,7 +168,7 @@
             margin-top: 3px;
         }
         .employee-net {
-            color: #1d4ed8;
+            color: #4338ca;
             font-size: 13px;
             font-weight: 800;
             white-space: nowrap;
@@ -185,7 +188,7 @@
         .employee-grid .v.v-total {
             margin-top: 4px;
             padding-top: 6px;
-            border-top: 1px solid #cbd5e1;
+            border-top: 1px solid #c7d2fe;
         }
         .employee-grid .k.k-total {
             font-weight: 900;
@@ -200,7 +203,7 @@
         .employee-grid .v.v-total {
             font-weight: 900;
         }
-        .plus { color: #166534; }
+        .plus { color: #047857; }
         .minus { color: #b91c1c; }
         @media print {
             body {
@@ -273,7 +276,7 @@
                             <div class="k">الأساسي</div><div class="v">{{ number_format((float) $item->base_salary, 2) }}</div>
                             <div class="k">الإضافي</div><div class="v plus">{{ number_format((float) $item->overtime_pay, 2) }} ({{ $formatMinutesAsTime(((float) ($item->overtime_hours ?? 0)) * 60) }})</div>
                             <div class="k">المكافأة الشهرية</div><div class="v plus">{{ number_format((float) $item->bonus, 2) }}</div>
-<div class="k">المكافأة المدفوعة</div><div class="v plus" style="color:#0f766e;">{{ number_format((float) ($item->paid_bonus_total ?? 0), 2) }}</div>
+<div class="k">المكافأة المدفوعة</div><div class="v plus" style="color:#047857;">{{ number_format((float) ($item->paid_bonus_total ?? 0), 2) }}</div>
                             <div class="k">خصم التأخير</div><div class="v minus">{{ number_format((float) $item->delay_deduction, 2) }} ({{ $formatMinutesAsTime($item->delay_minutes ?? 0) }})</div>
                             <div class="k">خصم الغياب</div><div class="v minus">{{ number_format((float) $item->absence_deduction, 2) }}</div>
                             <div class="k">التأمينات</div><div class="v minus">{{ number_format((float) $item->insurance_deduction, 2) }}</div>
@@ -358,3 +361,4 @@
     </script>
 </body>
 </html>
+
