@@ -61,13 +61,23 @@ HTML),
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): HtmlString => new HtmlString(<<<'HTML'
+                <meta property="og:type" content="website">
+                <meta property="og:site_name" content="بصمة">
+                <meta property="og:locale" content="ar_AR">
                 <meta property="og:title" content="بصمة">
                 <meta property="og:description" content="نظام إدارة الحضور والانصراف">
-				<meta property="og:image" content="https://fingerprint.gdwal.com/images/logo-share-wide.png">
-				<meta property="og:image:width" content="1200">
-				<meta property="og:image:height" content="630">
-                <link rel="apple-touch-icon" sizes="180x180" href="images/icons/icon-180.png">
+                <meta property="og:url" content="https://fingerprint.gdwal.com/">
+                <meta property="og:image" content="https://fingerprint.gdwal.com/images/logo-share-wide.png?v=2">
+                <meta property="og:image:secure_url" content="https://fingerprint.gdwal.com/images/logo-share-wide.png?v=2">
+                <meta property="og:image:type" content="image/png">
+                <meta property="og:image:width" content="512">
+                <meta property="og:image:height" content="276">
+                <meta name="twitter:card" content="summary_large_image">
+                <meta name="theme-color" content="#ffffff">
+                <link rel="apple-touch-icon" sizes="180x180" href="/images/icons/icon-180.png">
+                <link rel="icon" type="image/png" sizes="192x192" href="/images/icons/icon-192.png">
                 <meta name="apple-mobile-web-app-capable" content="yes">
+                <meta name="mobile-web-app-capable" content="yes">
                 <meta name="apple-mobile-web-app-title" content="بصمة">
                 <meta name="apple-mobile-web-app-status-bar-style" content="default">
                 <link rel="manifest" href="/manifest.json">
@@ -325,6 +335,7 @@ HTML),
             ]);
     }
 }
+
 
 
 

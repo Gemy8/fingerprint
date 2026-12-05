@@ -4,7 +4,7 @@
      * طالما الحقل فاضي، قسم الفيديو بالكامل مخفي من الصفحة.
      * مثال: 'https://www.youtube.com/watch?v=XXXXXXXXXXX'
      */
-    $welcomeVideoUrl = '';
+    $welcomeVideoUrl = 'https://youtu.be/IU-s6a6zNFs';
 
     $videoEmbed = null;
     $videoFile = null;
@@ -28,6 +28,22 @@
     <title>بصمة | لإدارة الحضور والانصراف والمرتبات</title>
     <meta name="description"
         content="بصمة: برنامج عربي لإدارة الحضور والانصراف والورديات والإجازات والسلف والمرتبات، مع تقارير جاهزة للطباعة وصلاحيات للمستخدمين.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="بصمة">
+    <meta property="og:locale" content="ar_AR">
+    <meta property="og:title" content="بصمة | لإدارة الحضور والانصراف والمرتبات">
+    <meta property="og:description" content="برنامج عربي لإدارة الحضور والانصراف والورديات والإجازات والسلف والمرتبات.">
+    <meta property="og:url" content="https://fingerprint.gdwal.com/">
+    <meta property="og:image" content="https://fingerprint.gdwal.com/images/logo-share-wide.png?v=2">
+    <meta property="og:image:secure_url" content="https://fingerprint.gdwal.com/images/logo-share-wide.png?v=2">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="512">
+    <meta property="og:image:height" content="276">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" type="image/png" href="/images/favicon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/icons/icon-180.png">
+    <link rel="manifest" href="/manifest.json">
     <link rel="stylesheet" href="{{ asset('assets-welcome/css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&family=Sniglet:wght@400;800&display=swap"
         rel="stylesheet">
