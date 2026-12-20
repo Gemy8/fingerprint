@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Concerns\HasPagePermission;
 use App\Imports\FingerprintLogsImport;
 use App\Imports\FingerprintLogsPreviewImport;
+use App\Imports\Support\RawBiffRows;
 use App\Models\Attendance;
 use App\Models\Company;
 use App\Services\AttendanceEngineService;
@@ -24,6 +25,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\Csv;
+use PhpOffice\PhpSpreadsheet\Reader\Html;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use UnitEnum;
 
 class ExcelImport extends Page implements HasForms
@@ -52,6 +56,9 @@ class ExcelImport extends Page implements HasForms
     public array $importSnapshots = [];
 
     public array $importDecisions = [];
+
+    /** @var array<int, array{row: int, column: string, value: string}> */
+    private array $lastInvalidRows = [];
 
     public function mount(): void
     {
@@ -108,6 +115,23 @@ class ExcelImport extends Page implements HasForms
 
     public function processAttendanceFile(): void
     {
+        try {
+            $this->runAttendanceFile();
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            Notification::make()
+                ->title('تعذر استيراد الملف')
+                ->body($this->importErrorMessage($exception))
+                ->danger()
+                ->send();
+        }
+    }
+
+    private function runAttendanceFile(): void
+    {
         $data = $this->form->getState();
         $company = Company::query()->findOrFail((int) ($data['company_id'] ?? 0));
         app(SubscriptionService::class)->ensureWithinEmployeeLimitForAttendance($company);
@@ -115,7 +139,7 @@ class ExcelImport extends Page implements HasForms
         $path = $this->resolveUploadedFilePath($data['file'] ?? null);
 
         if (! $path) {
-            throw new \RuntimeException('Uploaded attendance file not found.');
+            throw new \RuntimeException('الملف المرفوع مش موجود. ارفعه تاني وجرب.');
         }
 
         if ($this->importPreview === null) {
@@ -204,6 +228,8 @@ class ExcelImport extends Page implements HasForms
                 ->success()
                 ->send();
 
+            $this->notifySkippedRows();
+
             return;
         }
 
@@ -227,6 +253,8 @@ class ExcelImport extends Page implements HasForms
             ->body('يوجد ' . count($conflicts) . ' سجل مختلف. راجعها ثم اختر الاحتفاظ بالقديم أو اعتماد الجديد.')
             ->warning()
             ->send();
+
+        $this->notifySkippedRows();
     }
 
     private function applyImport(Company $company, string $path, string $processDate): void
@@ -255,6 +283,8 @@ class ExcelImport extends Page implements HasForms
             ->body('تم استيراد ' . ($result['logs'] ?? 0) . ' بصمة على ' . ($result['days'] ?? 0) . ' يوم.')
             ->success()
             ->send();
+
+        $this->notifySkippedRows();
     }
 
     /**
@@ -551,8 +581,229 @@ class ExcelImport extends Page implements HasForms
 
     private function importWithDetectedReader(object $import, string $path): void
     {
-        $readerType = IOFactory::identify($path);
+        $this->lastInvalidRows = [];
+
+        $format = $this->detectFileFormat($path);
+
+        if ($format === 'binary-xls') {
+            $rows = RawBiffRows::read($path);
+
+            if ($rows === null) {
+                throw new \RuntimeException($this->unsupportedFileMessage());
+            }
+
+            if (! method_exists($import, 'collection')) {
+                throw new \RuntimeException($this->unsupportedFileMessage());
+            }
+
+            $import->collection(collect($rows)->map(fn ($row) => collect(is_array($row) ? $row : [])));
+            $this->rememberInvalidRows($import);
+
+            return;
+        }
+
+        if ($format === 'text') {
+            $convertedPath = $this->convertTextFileToXlsx($path);
+
+            if ($convertedPath === null) {
+                throw new \RuntimeException($this->unsupportedFileMessage());
+            }
+
+            try {
+                Excel::import($import, $convertedPath, null, 'Xlsx');
+            } finally {
+                @unlink($convertedPath);
+            }
+
+            $this->rememberInvalidRows($import);
+
+            return;
+        }
+
+        $readerType = $this->detectReaderType($path);
+
+        if ($readerType === null) {
+            throw new \RuntimeException($this->unsupportedFileMessage());
+        }
 
         Excel::import($import, $path, null, $readerType);
+        $this->rememberInvalidRows($import);
+    }
+
+    private function detectFileFormat(string $path): string
+    {
+        $handle = @fopen($path, 'rb');
+
+        if ($handle === false) {
+            return 'unknown';
+        }
+
+        $head = (string) fread($handle, 8);
+        fclose($handle);
+
+        if (str_starts_with($head, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) {
+            return 'ole';
+        }
+
+        if (str_starts_with($head, "PK\x03\x04")) {
+            return 'zip';
+        }
+
+        if (in_array(substr($head, 0, 2), ["\x09\x08", "\x09\x04", "\x09\x02", "\x09\x00"], true)) {
+            return 'binary-xls';
+        }
+
+        if (str_starts_with($head, "\xFF\xFE") || str_starts_with($head, "\xFE\xFF")) {
+            return 'text';
+        }
+
+        $sample = (string) @file_get_contents($path, false, null, 0, 4096);
+
+        if ($sample === '' || preg_match('/[\x00-\x08\x0E-\x1F]/', $sample) === 1) {
+            return 'unknown';
+        }
+
+        return 'text';
+    }
+
+    private function detectReaderType(string $path): ?string
+    {
+        foreach (['Xlsx', 'Xls', 'Ods'] as $readerType) {
+            try {
+                $reader = IOFactory::createReader($readerType);
+
+                if ($reader->canRead($path)) {
+                    return $readerType;
+                }
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return null;
+    }
+
+    private function convertTextFileToXlsx(string $path): ?string
+    {
+        $contents = (string) @file_get_contents($path);
+
+        if ($contents === '') {
+            return null;
+        }
+
+        if (str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF")) {
+            $contents = mb_convert_encoding($contents, 'UTF-8', 'UTF-16');
+        } elseif (! mb_check_encoding($contents, 'UTF-8')) {
+            $contents = mb_convert_encoding($contents, 'UTF-8', 'Windows-1256');
+        }
+
+        $sourcePath = tempnam(sys_get_temp_dir(), 'fpimportsrc');
+
+        if ($sourcePath === false) {
+            return null;
+        }
+
+        file_put_contents($sourcePath, $contents);
+
+        try {
+            if (stripos($contents, '<table') !== false || stripos($contents, '<html') !== false) {
+                $reader = new Html();
+            } else {
+                $reader = new Csv();
+                $reader->setInputEncoding('UTF-8');
+                $reader->setDelimiter($this->sniffDelimiter($contents));
+            }
+
+            $spreadsheet = $reader->load($sourcePath);
+            $targetPath = tempnam(sys_get_temp_dir(), 'fpimportxlsx');
+
+            if ($targetPath === false) {
+                return null;
+            }
+
+            @unlink($targetPath);
+            $targetPath .= '.xlsx';
+
+            (new Xlsx($spreadsheet))->save($targetPath);
+            $spreadsheet->disconnectWorksheets();
+
+            return $targetPath;
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            @unlink($sourcePath);
+        }
+    }
+
+    private function sniffDelimiter(string $contents): string
+    {
+        $line = strtok($contents, "\n");
+        $line = $line === false ? '' : $line;
+
+        $candidates = [
+            "\t" => substr_count($line, "\t"),
+            ';' => substr_count($line, ';'),
+            ',' => substr_count($line, ','),
+            '|' => substr_count($line, '|'),
+        ];
+
+        arsort($candidates);
+        $best = array_key_first($candidates);
+
+        return ($candidates[$best] ?? 0) > 0 ? (string) $best : ',';
+    }
+
+    private function rememberInvalidRows(object $import): void
+    {
+        $this->lastInvalidRows = method_exists($import, 'invalidRows') ? (array) $import->invalidRows() : [];
+    }
+
+    private function notifySkippedRows(): void
+    {
+        if ($this->lastInvalidRows === []) {
+            return;
+        }
+
+        $samples = [];
+
+        foreach (array_slice($this->lastInvalidRows, 0, 5) as $invalidRow) {
+            $samples[] = 'صف ' . ($invalidRow['row'] ?? '-')
+                . ' عمود ' . ($invalidRow['column'] ?? '-')
+                . ': ' . ($invalidRow['value'] ?? '-');
+        }
+
+        $body = 'تم تجاهل ' . count($this->lastInvalidRows) . ' صف لأن قيمة الوقت/التاريخ فيه مش واضحة ('
+            . implode(' | ', $samples) . ').';
+
+        if (count($this->lastInvalidRows) > 5) {
+            $body .= ' وفي صفوف تانية كمان.';
+        }
+
+        Notification::make()
+            ->title('صفوف لم يتم استيرادها')
+            ->body($body)
+            ->warning()
+            ->send();
+    }
+
+    private function unsupportedFileMessage(): string
+    {
+        return 'الملف ده مش مقروء كملف Excel. لو طالع من جهاز البصمة، افتحه في Excel واعمله Save As بصيغة xlsx وارفعه تاني.';
+    }
+
+    private function importErrorMessage(\Throwable $exception): string
+    {
+        $message = trim($exception->getMessage());
+
+        if ($message === '') {
+            $message = 'حصل خطأ غير متوقع أثناء قراءة الملف.';
+        }
+
+        if (mb_strlen($message) > 300) {
+            $message = mb_substr($message, 0, 300) . '...';
+        }
+
+        return $message;
     }
 }
+

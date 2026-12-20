@@ -1113,3 +1113,56 @@ html[lang="en"] .ar {
         font-size: 1.1rem
     }
 }
+
+/* =========================================================
+   FOOTER CREDIT  —  Website designed by { Gdwal }
+   Lives inside <footer>, right under the copyright line, so
+   the two read as one block in both the Arabic and English
+   states. Braces use the site accent blue, the name carries
+   the weight, the label stays muted.
+   ========================================================= */
+footer {
+    --footer-credit-accent: var(--primary2);
+}
+
+@supports (color: color-mix(in srgb, red 50%, white)) {
+    footer {
+        --footer-credit-accent: color-mix(in srgb, var(--primary2) 60%, #fff);
+    }
+}
+
+footer .footer-credit {
+    display: block;
+    margin-top: 4px;
+    font-size: .95em;
+    line-height: 1.6;
+    color: rgba(230, 240, 255, .66);
+    unicode-bidi: isolate;
+    white-space: nowrap;
+}
+
+footer .footer-credit .footer-credit-braces {
+    color: var(--footer-credit-accent);
+    font-weight: 800;
+    padding: 0 .1em;
+}
+
+footer .footer-credit .footer-credit-name {
+    color: #e6f0ff;
+    font-weight: 800;
+    letter-spacing: .045em;
+    text-decoration: none;
+    transition: color .2s ease;
+}
+
+footer .footer-credit .footer-credit-name:hover,
+footer .footer-credit .footer-credit-name:focus-visible {
+    color: var(--footer-credit-accent);
+    text-decoration: none;
+}
+
+@media (max-width: 420px) {
+    footer .footer-credit {
+        font-size: .92em;
+    }
+}

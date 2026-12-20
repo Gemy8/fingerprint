@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\ToCollection;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class FingerprintLogsImport implements ToCollection
@@ -16,6 +17,9 @@ class FingerprintLogsImport implements ToCollection
 
     /** @var array<string, true> */
     private array $importedDates = [];
+
+    /** @var array<string, array{row: int, column: string, value: string}> */
+    private array $invalidRows = [];
 
     public function __construct(private readonly int $companyId)
     {
@@ -27,9 +31,10 @@ class FingerprintLogsImport implements ToCollection
         $headerMap = $this->buildHeaderMap($rows->first());
         $skipHeader = ! empty($headerMap);
         $dataRows = $rows->skip($skipHeader ? 1 : 0)->values();
-        $datesToReplace = $this->extractImportedDates($dataRows, $headerMap);
+        $timeIndex = $this->timeColumnIndex($headerMap);
+        $datesToReplace = $this->extractImportedDates($dataRows, $timeIndex, $skipHeader);
 
-        DB::transaction(function () use ($dataRows, $headerMap, $datesToReplace): void {
+        DB::transaction(function () use ($dataRows, $headerMap, $timeIndex, $skipHeader, $datesToReplace): void {
             if ($datesToReplace !== []) {
                 Attendance::query()
                     ->where('company_id', $this->companyId)
@@ -42,21 +47,21 @@ class FingerprintLogsImport implements ToCollection
                     ->delete();
             }
 
-            $dataRows->each(function ($row) use ($headerMap): void {
+            $dataRows->each(function ($row, $rowIndex) use ($headerMap, $timeIndex, $skipHeader): void {
                 $userCode = trim((string) $this->rowValue($row, $this->columnIndex($headerMap, [
                     'user id', 'userid', 'employee id', 'employee code', 'code', 'user', 'رقم الموظف', 'الكود',
                 ], 0)));
 
-                $punchTime = $this->parsePunchTime(
-                    $this->rowValue(
-                        $row,
-                        $this->columnIndex($headerMap, [
-                            'date time', 'datetime', 'punch time', 'time', 'timestamp', 'datetime in', 'الوقت', 'التاريخ',
-                        ], 3) ?? $this->columnIndex($headerMap, ['date', 'day'], 1)
-                    )
-                );
+                $rawPunchValue = $this->rowValue($row, $timeIndex);
+                $punchTime = $this->parsePunchTime($rawPunchValue);
 
-                if ($userCode === '' || ! $punchTime) {
+                if ($punchTime === null) {
+                    $this->registerInvalidRow($row, $rowIndex, $timeIndex, $rawPunchValue, $skipHeader);
+
+                    return;
+                }
+
+                if ($userCode === '') {
                     return;
                 }
 
@@ -96,23 +101,107 @@ class FingerprintLogsImport implements ToCollection
         return array_keys($this->importedDates);
     }
 
-    private function extractImportedDates(Collection $rows, array $headerMap): array
+    /**
+     * @return array<int, array{row: int, column: string, value: string}>
+     */
+    public function invalidRows(): array
+    {
+        return array_values($this->invalidRows);
+    }
+
+    private function timeColumnIndex(array $headerMap): ?int
+    {
+        return $this->columnIndex($headerMap, [
+            'date time', 'datetime', 'punch time', 'time', 'timestamp', 'datetime in', 'الوقت', 'التاريخ',
+        ], 3) ?? $this->columnIndex($headerMap, ['date', 'day'], 1);
+    }
+
+    private function registerInvalidRow(mixed $row, int $rowIndex, ?int $columnIndex, mixed $value, bool $skipHeader): void
+    {
+        if ($this->isBlankRow($row)) {
+            return;
+        }
+
+        $rowNumber = $rowIndex + ($skipHeader ? 2 : 1);
+        $key = $rowNumber . '|' . $columnIndex;
+
+        if (isset($this->invalidRows[$key])) {
+            return;
+        }
+
+        $this->invalidRows[$key] = [
+            'row' => $rowNumber,
+            'column' => $this->columnLetter($columnIndex),
+            'value' => $this->shortValue($value),
+        ];
+    }
+
+    private function isBlankRow(mixed $row): bool
+    {
+        if (! $row instanceof Collection) {
+            return true;
+        }
+
+        foreach ($row->all() as $value) {
+            if (is_object($value)) {
+                return false;
+            }
+
+            if (trim((string) $value) !== '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function columnLetter(?int $index): string
+    {
+        if (! is_int($index) || $index < 0) {
+            return '-';
+        }
+
+        return Coordinate::stringFromColumnIndex($index + 1);
+    }
+
+    private function shortValue(mixed $value): string
+    {
+        if (is_object($value)) {
+            return '(قيمة غير نصية)';
+        }
+
+        $text = trim((string) $value);
+
+        if ($text === '') {
+            return '(فاضي)';
+        }
+
+        if (! mb_check_encoding($text, 'UTF-8')) {
+            return '(قيمة غير مقروءة)';
+        }
+
+        if (mb_strlen($text) > 30) {
+            $text = mb_substr($text, 0, 30) . '...';
+        }
+
+        return $text;
+    }
+
+    private function extractImportedDates(Collection $rows, ?int $timeIndex, bool $skipHeader): array
     {
         $dates = [];
 
-        $rows->each(function ($row) use (&$dates, $headerMap): void {
-            $punchTime = $this->parsePunchTime(
-                $this->rowValue(
-                    $row,
-                    $this->columnIndex($headerMap, [
-                        'date time', 'datetime', 'punch time', 'time', 'timestamp', 'datetime in', 'الوقت', 'التاريخ',
-                    ], 3) ?? $this->columnIndex($headerMap, ['date', 'day'], 1)
-                )
-            );
+        $rows->each(function ($row, $rowIndex) use (&$dates, $timeIndex, $skipHeader): void {
+            $rawValue = $this->rowValue($row, $timeIndex);
+            $punchTime = $this->parsePunchTime($rawValue);
 
-            if ($punchTime) {
-                $dates[$punchTime->toDateString()] = true;
+            if ($punchTime === null) {
+                $this->registerInvalidRow($row, $rowIndex, $timeIndex, $rawValue, $skipHeader);
+
+                return;
             }
+
+            $dates[$punchTime->toDateString()] = true;
         });
 
         return array_keys($dates);
@@ -181,24 +270,59 @@ class FingerprintLogsImport implements ToCollection
 
     private function parsePunchTime(mixed $value): ?Carbon
     {
-        if (blank($value)) {
+        if ($value instanceof \DateTimeInterface) {
+            return Carbon::instance($value);
+        }
+
+        if ($value === null || is_bool($value) || is_array($value)) {
             return null;
         }
 
         if (is_numeric($value)) {
-            return Carbon::instance(ExcelDate::excelToDateTimeObject((float) $value));
-        }
+            $serial = (float) $value;
 
-        $value = trim((string) $value);
+            if ($serial < 1 || $serial > 2958465) {
+                return null;
+            }
 
-        foreach (['d/m/Y g:i A', 'd/m/Y h:i A', 'd-m-Y g:i A', 'Y-m-d H:i:s', 'Y-m-d H:i'] as $format) {
             try {
-                return Carbon::createFromFormat($format, $value);
+                return Carbon::instance(ExcelDate::excelToDateTimeObject($serial));
             } catch (\Throwable) {
-                // Try next format.
+                return null;
             }
         }
 
-        return Carbon::parse($value);
+        $text = trim((string) $value);
+
+        if ($text === '' || ! mb_check_encoding($text, 'UTF-8')) {
+            return null;
+        }
+
+        if (preg_match('/[\x00-\x1F\x7F]/', $text) === 1 || mb_strlen($text) > 40) {
+            return null;
+        }
+
+        foreach (['m/d/Y g:i A', 'm/d/Y h:i A', 'm-d-Y g:i A', 'm/d/Y G:i', 'm/d/Y H:i', 'm/d/Y', 'd/m/Y g:i A', 'd/m/Y h:i A', 'd-m-Y g:i A', 'Y-m-d H:i:s', 'Y-m-d H:i'] as $format) {
+            try {
+                $parsed = Carbon::createFromFormat($format, $text);
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if ($parsed instanceof Carbon) {
+                return $parsed;
+            }
+        }
+
+        if (preg_match('/\d/', $text) !== 1 || preg_match('#[/:.\-]#', $text) !== 1) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($text);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }
+

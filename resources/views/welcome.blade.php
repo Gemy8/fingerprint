@@ -491,8 +491,13 @@
             </div>
         </section>
     </main>
-    <footer><span class="ar">© 2026 برنامج بصمة. جميع الحقوق محفوظة.</span><span class="en">© 2026 Basma. All rights
-            reserved.</span></footer>
+    <footer>
+        <span class="ar">© 2026 برنامج بصمة. جميع الحقوق محفوظة.</span><span class="en">© 2026 Basma. All rights
+            reserved.</span>
+        <span class="footer-credit" dir="ltr">Website designed by <span class="footer-credit-braces">{</span> <a
+                class="footer-credit-name" href="https://gdwal.com" target="_blank" rel="noopener">Gdwal</a> <span
+                class="footer-credit-braces">}</span></span>
+    </footer>
 
     <script>
         (() => {
