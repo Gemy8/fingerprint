@@ -73,8 +73,14 @@ class LeaveRequestsTable
                     ->label('اعتماد')
                     ->icon('heroicon-m-check-badge')
                     ->color('success')
-                    ->visible(fn ($record): bool => $record->status === 'pending')
+                    ->visible(fn ($record): bool => self::canApprove() && $record->status === 'pending')
                     ->action(function ($record): void {
+                        if (! self::canApprove()) {
+                            Notification::make()->title('لا تملك صلاحية اعتماد الإجازات.')->danger()->send();
+
+                            return;
+                        }
+
                         if (! self::hasEnoughBalance($record)) {
                             Notification::make()
                                 ->title(self::insufficientBalanceMessage($record))
@@ -97,11 +103,17 @@ class LeaveRequestsTable
                     ->label('رفض')
                     ->icon('heroicon-m-x-circle')
                     ->color('danger')
-                    ->visible(fn ($record): bool => $record->status === 'pending')
+                    ->visible(fn ($record): bool => self::canApprove() && $record->status === 'pending')
                     ->form([
                         Textarea::make('review_note')->label('سبب الرفض')->required(),
                     ])
                     ->action(function ($record, array $data): void {
+                        if (! self::canApprove()) {
+                            Notification::make()->title('لا تملك صلاحية اعتماد الإجازات.')->danger()->send();
+
+                            return;
+                        }
+
                         $record->update([
                             'status' => 'rejected',
                             'approved_by' => auth()->id(),
@@ -116,8 +128,14 @@ class LeaveRequestsTable
                     ->label('إرجاع للمراجعة')
                     ->icon('heroicon-m-arrow-uturn-left')
                     ->color('gray')
-                    ->visible(fn ($record): bool => in_array($record->status, ['approved', 'rejected', 'cancelled'], true))
+                    ->visible(fn ($record): bool => self::canApprove() && in_array($record->status, ['approved', 'rejected', 'cancelled'], true))
                     ->action(function ($record): void {
+                        if (! self::canApprove()) {
+                            Notification::make()->title('لا تملك صلاحية اعتماد الإجازات.')->danger()->send();
+
+                            return;
+                        }
+
                         $record->update([
                             'status' => 'pending',
                             'approved_by' => null,
@@ -261,5 +279,20 @@ class LeaveRequestsTable
             ]);
         }
     }
-}
 
+    /** اعتماد ورفض وإرجاع الإجازة مقصور على من يملك leave.approve. */
+    private static function canApprove(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+            return true;
+        }
+
+        return $user->can('leave.approve');
+    }
+}

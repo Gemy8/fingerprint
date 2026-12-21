@@ -9,6 +9,7 @@ use App\Models\AttendanceAudit;
 use App\Services\AttendanceAuditService;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Notifications\Notification;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\RecordActionsPosition;
@@ -137,6 +138,10 @@ class AttendancesTable
                     ->icon('heroicon-m-check-badge')
                     ->extraAttributes(['class' => 'rb-green'])
                     ->visible(function ($record): bool {
+                        if (! self::canManageAttendance()) {
+                            return false;
+                        }
+
                         static $graceByCompany = [];
 
                         if ($record->overtime_approved_at) {
@@ -152,6 +157,12 @@ class AttendancesTable
                         return (int) $record->overtime_minutes >= max(0, $graceMinutes);
                     })
                     ->action(function ($record): void {
+                        if (! self::canManageAttendance()) {
+                            Notification::make()->title('لا تملك صلاحية إدارة الحضور.')->danger()->send();
+
+                            return;
+                        }
+
                         $record->update([
                             'overtime_approved_by' => auth()->id(),
                             'overtime_approved_at' => now(),
@@ -162,8 +173,14 @@ class AttendancesTable
                     ->label('إلغاء الاعتماد')
                     ->icon('heroicon-m-x-circle')
                     ->extraAttributes(['class' => 'rb-ghost'])
-                    ->visible(fn ($record): bool => $record->status === 'overtime' && $record->overtime_approved_at)
+                    ->visible(fn ($record): bool => self::canManageAttendance() && $record->status === 'overtime' && $record->overtime_approved_at)
                     ->action(function ($record): void {
+                        if (! self::canManageAttendance()) {
+                            Notification::make()->title('لا تملك صلاحية إدارة الحضور.')->danger()->send();
+
+                            return;
+                        }
+
                         $fallbackStatus = $record->check_in_time && $record->check_out_time
                             ? ((int) $record->late_minutes > 0
                                 ? ((int) $record->early_leave_minutes > 0 ? 'late_early_leave' : 'late')
@@ -309,7 +326,20 @@ class AttendancesTable
 
         return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
+
+    /** اعتماد الوقت الإضافي وإلغاء اعتماده مقصور على من يملك attendance.manage. */
+    private static function canManageAttendance(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+            return true;
+        }
+
+        return $user->can('attendance.manage');
+    }
 }
-
-
-

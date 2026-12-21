@@ -52,6 +52,7 @@ class DevicesTable
                     ->label('مزامنة الآن')
                     ->icon('heroicon-m-arrow-path')
                     ->color('primary')
+                    ->visible(fn (): bool => static::canManageDevices())
                     ->extraAttributes([
                         'class' => 'rb-soft',
                         'onclick' => ListDevices::overlayJs('جاري الاتصال بجهاز البصمة...'),
@@ -63,5 +64,21 @@ class DevicesTable
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /** زر «مزامنة الآن» يظهر فقط لمن يملك devices.manage. */
+    protected static function canManageDevices(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+            return true;
+        }
+
+        return $user->can('devices.manage');
     }
 }

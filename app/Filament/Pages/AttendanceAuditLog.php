@@ -37,12 +37,12 @@ class AttendanceAuditLog extends Page implements HasTable
 
     protected static ?string $title = 'سجل التعديلات';
 
-    protected static ?string $permissionName = 'attendance.view';
+    protected static ?string $permissionName = 'employees.manage';
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(AttendanceAudit::query()->with(['actor', 'employee']))
+            ->query(static::scopedQuery())
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('created_at')
@@ -163,5 +163,29 @@ class AttendanceAuditLog extends Page implements HasTable
             'attendance_type' => 'نوع الحضور',
             'notes' => 'ملاحظات',
         ];
+    }
+
+    /**
+     * السجل مقصور على شركات المستخدم النشطة، والسوبر أدمن بيشوف الكل.
+     */
+    protected static function scopedQuery(): Builder
+    {
+        $query = AttendanceAudit::query()->with(['actor', 'employee']);
+
+        $user = auth()->user();
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+            return $query;
+        }
+
+        $companyIds = method_exists($user, 'activeCompanyIds')
+            ? array_values(array_map('intval', (array) $user->activeCompanyIds()))
+            : [];
+
+        return $query->whereIn('attendance_audit.company_id', $companyIds === [] ? [0] : $companyIds);
     }
 }
