@@ -3,6 +3,13 @@
         $items = $this->filteredItems();
         $summary = $this->reportSummary();
         $formatMinutesAsTime = fn ($minutes) => sprintf('%02d:%02d', intdiv((int) round((float) $minutes), 60), ((int) round((float) $minutes)) % 60);
+
+        // نفس فلاتر التقرير تنتقل إلى كشوف الرواتب الرسمية.
+        $payslipFilters = array_filter([
+            'department_id' => $this->data['department_id'] ?? null,
+            'shift_id' => $this->data['shift_id'] ?? null,
+            'employee_query' => $this->data['employee_query'] ?? null,
+        ], fn ($value) => ! is_null($value) && $value !== '');
     @endphp
 
     <style>
@@ -76,6 +83,8 @@
         .preview-name { color: #0f172a; font-weight: 800; font-size: 15px; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
         .preview-code { color: #64748b; font-size: 12px; margin-top: 4px; }
         .preview-net { color: #4338ca; background: #eef2ff; border-radius: 999px; padding: 4px 10px; font-weight: 800; font-size: 14px; white-space: nowrap; }
+        .preview-slip { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 6px 12px; border-radius: 999px; background: #eef2ff; color: #4338ca !important; font-size: 12px; font-weight: 700; text-decoration: none; }
+        .preview-slip:hover { background: #e0e7ff; }
         .preview-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px; }
         .preview-list .k { color: #64748b; }
         .preview-list .v { text-align: left; direction: ltr; font-variant-numeric: tabular-nums; color: #0f172a; font-weight: 700; }
@@ -111,6 +120,10 @@
 
                     <x-filament::button tag="a" href="{{ $this->exportUrl('image') }}" target="_blank" class="rb-ghost" icon="heroicon-m-photo">
                         حفظ صورة
+                    </x-filament::button>
+
+                    <x-filament::button tag="a" href="{{ route('payroll-payslips.bulk', ['run' => $run->id] + $payslipFilters) }}" target="_blank" class="rb-soft" icon="heroicon-m-identification">
+                        كشوف الرواتب الرسمية
                     </x-filament::button>
 
                     <x-filament::button tag="a" href="{{ $this->exportUrl('excel') }}" class="rb-green" icon="heroicon-m-arrow-down-tray">
@@ -267,7 +280,8 @@
                                     <div class="k">إداري</div><div class="v" style="color:#b91c1c;">{{ number_format((float) $item->admin_deduction, 2) }}</div>
                                     <div class="k">خصم CL</div><div class="v" style="color:#b91c1c;">{{ number_format((float) $item->cl_deduction, 2) }}</div>
                                     <div class="k">قسط السلفة</div><div class="v" style="color:#b91c1c;">{{ number_format((float) $item->loan_deduction, 2) }}</div>
-                            </div>
+                                </div>
+                            <a class="preview-slip" href="{{ route('payroll-payslips.single', ['run' => $run->id, 'item' => $item->id]) }}" target="_blank">كشف راتب رسمي</a>
                         </div>
                     @endforeach
                 </div>
@@ -275,5 +289,6 @@
         @endif
     </div>
 </x-filament-panels::page>
+
 
 

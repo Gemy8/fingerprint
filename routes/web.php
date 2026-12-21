@@ -2,6 +2,7 @@
 
 use App\Exports\EmployeeImportTemplateExport;
 use App\Http\Controllers\PayrollReportController;
+use App\Http\Controllers\PayslipController;
 use App\Http\Controllers\EmployeeAccountsPrintController;
 use App\Http\Controllers\OperationalReportController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +27,13 @@ Route::middleware(['auth'])->group(function (): void {
         ->name('payroll-reports.print');
     Route::get('/reports/payroll/{run}/excel', [PayrollReportController::class, 'excel'])
         ->name('payroll-reports.excel');
+
+    // كشف الراتب الرسمي (PDF من خلال طباعة المتصفح): لموظف واحد أو لكل موظفي الكشف.
+    Route::get('/reports/payroll/{run}/payslips', [PayslipController::class, 'bulk'])
+        ->name('payroll-payslips.bulk');
+    Route::get('/reports/payroll/{run}/payslip/{item}', [PayslipController::class, 'single'])
+        ->name('payroll-payslips.single');
+
     Route::get('/reports/attendance/print', [OperationalReportController::class, 'attendancePrint'])
         ->name('attendance-reports.print');
     Route::get('/reports/attendance/excel', [OperationalReportController::class, 'attendanceExcel'])
@@ -39,4 +47,3 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/reports/departments/{run}/excel', [OperationalReportController::class, 'departmentsExcel'])
         ->name('department-cost-reports.excel');
 });
-
