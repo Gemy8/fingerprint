@@ -72,7 +72,7 @@ class Dashboard extends BaseDashboard
 
     public function filtersForm(Schema $schema): Schema
     {
-        if ($this->isSuperAdmin()) {
+        if ($this->isSuperAdmin() || ! $this->canUseAnalysisFilters()) {
             return $schema->components([]);
         }
 
@@ -336,7 +336,7 @@ HTML;
             ];
         }
 
-        return [
+        $widgets = [
             TodayOverviewWidget::class,
             TodayAttendanceTableWidget::class,
             CompanySubscriptionOverviewWidget::class,
@@ -348,10 +348,50 @@ HTML;
             AttendanceExceptionsTableWidget::class,
             PendingLeaveRequestsTableWidget::class,
         ];
+
+        $user = auth()->user();
+
+        return array_values(array_filter(
+            $widgets,
+            function (string $widget) use ($user): bool {
+                $permission = self::WIDGET_PERMISSIONS[$widget] ?? null;
+
+                return $permission === null || (bool) ($user && $user->can($permission));
+            },
+        ));
     }
+
+    /**
+     * كل بلوك فى اللوحة بيظهر لصاحب الصلاحية اللى بيعرض بياناتها.
+     * أى بلوك مش موجود هنا ظاهر لكل المستخدمين (زي كارت الترحيب).
+     */
+    protected const WIDGET_PERMISSIONS = [
+        TodayAttendanceTableWidget::class => 'attendance.view',
+        CompanySubscriptionOverviewWidget::class => 'companies.view',
+        AttendanceTrendChartWidget::class => 'attendance.view',
+        AttendanceExceptionsTableWidget::class => 'attendance.view',
+        LeaveStatusChartWidget::class => 'leave.view',
+        PayrollCompositionChartWidget::class => 'payroll.view',
+        DepartmentCostChartWidget::class => 'payroll.view',
+        PendingLeaveRequestsTableWidget::class => 'leave.approve',
+    ];
 
     protected function isSuperAdmin(): bool
     {
         return auth()->user()?->hasRole('super_admin') ?? false;
     }
+
+    // فلاتر التحليل بتخص مؤشرات الحضور والمرتبات والإجازات، فمش منطقي تظهر لحد
+    // مالوش صلاحية على أي واحد منهم.
+    protected function canUseAnalysisFilters(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) ($user && (
+            $user->can('attendance.view')
+            || $user->can('payroll.view')
+            || $user->can('leave.view')
+        ));
+    }
 }
+

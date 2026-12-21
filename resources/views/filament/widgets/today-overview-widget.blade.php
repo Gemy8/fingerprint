@@ -34,7 +34,7 @@
 
     <div class="today-ov">
         <div class="today-ov-title">أهلاً{{ $userName ? '، ' . $userName : '' }}</div>
-        <div class="today-ov-sub">ملخص حضور اليوم · {{ $dateLabel }} · {{ number_format($activeEmployees) }} موظف نشط</div>
+        <div class="today-ov-sub">ملخص حضور اليوم · {{ $dateLabel }}@if (! is_null($activeEmployees)) · {{ number_format($activeEmployees) }} موظف نشط @endif</div>
 
         <div class="today-ov-grid">
             @foreach ($cards as $card)
@@ -65,3 +65,4 @@
         @endif
     </div>
 </x-filament-widgets::widget>
+

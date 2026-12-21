@@ -23,8 +23,20 @@ class TodayOverviewWidget extends Widget
 
     protected static ?int $sort = -20;
 
+    public static function canView(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) ($user && ($user->can('attendance.view') || $user->can('leave.view')));
+    }
+
     protected function getViewData(): array
     {
+        $user = auth()->user();
+        $canAttendance = (bool) $user?->can('attendance.view');
+        $canLeave = (bool) $user?->can('leave.view');
+        $canEmployees = (bool) $user?->can('employees.view');
+
         $companyId = app(DashboardInsightsService::class)->normalizeFilters($this->pageFilters ?? [])['company_id'];
         $today = now('Africa/Cairo');
         $todayDate = $today->toDateString();
@@ -83,19 +95,30 @@ class TodayOverviewWidget extends Widget
             $shortcuts[] = ['label' => 'طلبات الإجازات', 'icon' => 'heroicon-o-calendar-days', 'url' => LeaveRequestResource::getUrl('index'), 'badge' => $pendingLeaves];
         }
 
+        $cards = [];
+
+        if ($canAttendance) {
+            $cards[] = ['label' => 'حاضرون اليوم', 'value' => $present, 'color' => '13, 148, 136', 'icon' => 'heroicon-o-check-circle'];
+            $cards[] = ['label' => 'متأخرون', 'value' => $late, 'color' => '217, 119, 6', 'icon' => 'heroicon-o-clock'];
+            $cards[] = ['label' => 'غائبون', 'value' => $absent, 'color' => '225, 29, 72', 'icon' => 'heroicon-o-x-circle'];
+        }
+
+        if ($canLeave) {
+            $cards[] = ['label' => 'في إجازة', 'value' => $onLeave, 'color' => '79, 70, 229', 'icon' => 'heroicon-o-sun'];
+        }
+
+        if ($canAttendance) {
+            $cards[] = ['label' => 'لم يسجلوا بعد', 'value' => max(0, $activeEmployees - $present - $onLeave - $absent), 'color' => '100, 116, 139', 'icon' => 'heroicon-o-question-mark-circle'];
+        }
+
         return [
             'dateLabel' => $today->locale('ar')->translatedFormat('l j F Y'),
-            'userName' => auth()->user()?->name,
-            'cards' => [
-                ['label' => 'حاضرون اليوم', 'value' => $present, 'color' => '13, 148, 136', 'icon' => 'heroicon-o-check-circle'],
-                ['label' => 'متأخرون', 'value' => $late, 'color' => '217, 119, 6', 'icon' => 'heroicon-o-clock'],
-                ['label' => 'غائبون', 'value' => $absent, 'color' => '225, 29, 72', 'icon' => 'heroicon-o-x-circle'],
-                ['label' => 'في إجازة', 'value' => $onLeave, 'color' => '79, 70, 229', 'icon' => 'heroicon-o-sun'],
-                ['label' => 'لم يسجلوا بعد', 'value' => max(0, $activeEmployees - $present - $onLeave - $absent), 'color' => '100, 116, 139', 'icon' => 'heroicon-o-question-mark-circle'],
-            ],
-            'activeEmployees' => $activeEmployees,
+            'userName' => $user?->name,
+            'cards' => $cards,
+            'activeEmployees' => $canEmployees ? $activeEmployees : null,
             'shortcuts' => $shortcuts,
         ];
     }
 }
+
 

@@ -17,47 +17,78 @@ class OperationsStatsOverviewWidget extends StatsOverviewWidget
 
     protected ?string $pollingInterval = null;
 
+    public static function canView(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) ($user && (
+            $user->can('employees.view')
+            || $user->can('attendance.view')
+            || $user->can('payroll.view')
+            || $user->can('leave.view')
+        ));
+    }
+
     protected function getStats(): array
     {
+        $user = auth()->user();
+        $canEmployees = (bool) $user?->can('employees.view');
+        $canAttendance = (bool) $user?->can('attendance.view');
+        $canPayroll = (bool) $user?->can('payroll.view');
+        $canLeave = (bool) $user?->can('leave.view');
+
         $service = app(DashboardInsightsService::class);
         $overview = $service->overview($this->pageFilters ?? []);
-        $attendanceTrend = $service->attendanceTrend($this->pageFilters ?? []);
-        $netTrend = $service->netPayrollTrend($this->pageFilters ?? []);
 
-        return [
-            Stat::make('الموظفون النشطون', number_format($overview['active_employees']))
+        $stats = [];
+
+        if ($canEmployees) {
+            $stats[] = Stat::make('الموظفون النشطون', number_format($overview['active_employees']))
                 ->description('إجمالي الموظفين الفعالين داخل الشركة المحددة')
                 ->descriptionIcon('heroicon-m-users')
-                ->color('primary'),
+                ->color('primary');
+        }
 
-            Stat::make('معدل الالتزام', number_format($overview['attendance_rate'], 1) . '%')
+        if ($canAttendance) {
+            $attendanceTrend = $service->attendanceTrend($this->pageFilters ?? []);
+
+            $stats[] = Stat::make('معدل الالتزام', number_format($overview['attendance_rate'], 1) . '%')
                 ->description('اعتمادًا على سجلات الحضور خلال الفترة')
                 ->descriptionIcon('heroicon-m-bolt')
                 ->chart($attendanceTrend['attended'])
-                ->color('success'),
+                ->color('success');
 
-            Stat::make('المتأخرون', number_format($overview['late_count']))
+            $stats[] = Stat::make('المتأخرون', number_format($overview['late_count']))
                 ->description('عدد السجلات التي تحتوي على تأخير')
                 ->descriptionIcon('heroicon-m-clock')
                 ->chart($attendanceTrend['late'])
-                ->color('warning'),
+                ->color('warning');
 
-            Stat::make('الغياب', number_format($overview['absent_count']))
+            $stats[] = Stat::make('الغياب', number_format($overview['absent_count']))
                 ->description('السجلات المحتسبة غيابًا داخل الفترة')
                 ->descriptionIcon('heroicon-m-no-symbol')
                 ->chart($attendanceTrend['absent'])
-                ->color('danger'),
+                ->color('danger');
+        }
 
-            Stat::make('صافي كشف المرتبات', number_format($overview['net_payroll'], 2) . ' EGP')
+        if ($canPayroll) {
+            $netTrend = $service->netPayrollTrend($this->pageFilters ?? []);
+
+            $stats[] = Stat::make('صافي كشف المرتبات', number_format($overview['net_payroll'], 2) . ' EGP')
                 ->description('آخر كشف محفوظ يطابق الفترة أو أقرب كشف متاح')
                 ->descriptionIcon('heroicon-m-banknotes')
                 ->chart($netTrend['datasets'])
-                ->color('info'),
+                ->color('info');
+        }
 
-            Stat::make('طلبات تحتاج متابعة', number_format($overview['pending_leaves'] + $overview['pending_over_time_count']))
+        if ($canLeave) {
+            $stats[] = Stat::make('طلبات تحتاج متابعة', number_format($overview['pending_leaves'] + $overview['pending_over_time_count']))
                 ->description('إجازات معلقة + إضافي غير معتمد')
                 ->descriptionIcon('heroicon-m-bell-alert')
-                ->color('gray'),
-        ];
+                ->color('gray');
+        }
+
+        return $stats;
     }
 }
+
