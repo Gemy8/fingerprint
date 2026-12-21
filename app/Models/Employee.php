@@ -39,6 +39,7 @@ class Employee extends Model
         'sick_leave_days',
         'photo',
         'status',
+        'location_restricted',
     ];
 
     protected function casts(): array
@@ -57,6 +58,7 @@ class Employee extends Model
             'casual_leave_days' => 'integer',
             'sick_leave_days' => 'integer',
             'status' => 'boolean',
+            'location_restricted' => 'boolean',
         ];
     }
 
@@ -157,6 +159,18 @@ class Employee extends Model
         return $this->hasMany(Attendance::class);
     }
 
+    /** حساب بوابة الموظفين (تسجيل الحضور من الموقع). */
+    public function account()
+    {
+        return $this->hasOne(EmployeeAccount::class);
+    }
+
+    /** المواقع المسموح للموظف بتسجيل البصمة منها (تُستخدم عند تفعيل location_restricted). */
+    public function locations()
+    {
+        return $this->belongsToMany(Location::class, 'employee_location')->withTimestamps();
+    }
+
     public function payrollItems()
     {
         return $this->hasMany(PayrollItem::class);
@@ -177,3 +191,4 @@ class Employee extends Model
         return $this->hasMany(EmployeeLoan::class);
     }
 }
+

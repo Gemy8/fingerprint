@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\ScopesByCompanyMembership;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Attendance extends Model
@@ -42,6 +44,21 @@ class Attendance extends Model
         ];
     }
 
+    /**
+     * فلترة يوم واحد على عمود work_date.
+     *
+     * whereDate() بيلفّ العمود في DATE() فيمنع استخدام الفهرس،
+     * وwhereBetween على نفس اليوم بيقرأ نفس الصفوف بالظبط مع فهرس (company_id, work_date).
+     */
+    public function scopeOnDate(Builder $query, mixed $date): Builder
+    {
+        $day = $date instanceof \DateTimeInterface
+            ? $date->format('Y-m-d')
+            : Carbon::parse($date)->toDateString();
+
+        return $query->whereBetween('work_date', [$day, $day]);
+    }
+
     public function employee()
     {
         return $this->belongsTo(Employee::class);
@@ -67,3 +84,4 @@ class Attendance extends Model
         return $this->belongsTo(User::class, 'overtime_approved_by');
     }
 }
+

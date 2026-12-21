@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AttendanceAudit;
 use App\Models\Device;
 use App\Models\FingerprintLog;
 use Carbon\Carbon;
@@ -86,6 +87,24 @@ class DeviceAttendanceSyncService
             app(AttendanceEngineService::class)->processDaily($date, (int) $device->company_id);
         }
 
+        // مين عمل المزامنة وامتى — بيتسجل على الجهاز وفي سجل التعديلات.
+        $device->forceFill([
+            'synced_by' => auth()->id(),
+            'synced_at' => now(),
+        ])->save();
+
+        app(AttendanceAuditService::class)->record(
+            AttendanceAudit::ACTION_SYNCED,
+            $device,
+            [],
+            [
+                'device' => (string) ($device->location ?: $device->ip_address),
+                'logs' => $imported,
+                'days' => count($dates),
+            ],
+            (int) $device->company_id,
+        );
+
         return [
             'ok' => true,
             'imported' => $imported,
@@ -109,4 +128,5 @@ class DeviceAttendanceSyncService
         return 'in';
     }
 }
+
 

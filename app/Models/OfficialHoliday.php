@@ -42,7 +42,7 @@ class OfficialHoliday extends Model
         DB::transaction(function () use ($holidayDate): void {
             Attendance::query()
                 ->where('company_id', $this->company_id)
-                ->whereDate('work_date', $holidayDate)
+                ->onDate($holidayDate)
                 ->update([
                     'status' => 'holiday',
                     'late_minutes' => 0,
@@ -58,8 +58,8 @@ class OfficialHoliday extends Model
 
             PayrollRun::query()
                 ->where('company_id', $this->company_id)
-                ->whereDate('period_start', '<=', $holidayDate)
-                ->whereDate('period_end', '>=', $holidayDate)
+                ->where('period_start', '<=', $holidayDate)
+                ->where('period_end', '>=', $holidayDate)
                 ->get()
                 ->each(function (PayrollRun $run) use ($company): void {
                     if ($run->status !== 'draft') {
@@ -75,3 +75,4 @@ class OfficialHoliday extends Model
         });
     }
 }
+

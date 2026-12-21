@@ -3,6 +3,9 @@
 namespace App\Filament\Resources\Attendances\Pages;
 
 use App\Filament\Resources\Attendances\AttendanceResource;
+use App\Models\Attendance;
+use App\Models\AttendanceAudit;
+use App\Services\AttendanceAuditService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
@@ -50,11 +53,42 @@ body.attendance-form-page .rb-danger:hover{background:#fecaca!important}
 CSS;
     }
 
+    /** @var array<string, string|null> */
+    protected array $auditBefore = [];
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $this->auditBefore = app(AttendanceAuditService::class)->snapshot($this->record);
+
+        return $data;
+    }
+
+    protected function afterSave(): void
+    {
+        $service = app(AttendanceAuditService::class);
+        [$old, $new] = $service->diff($this->record, $this->auditBefore);
+
+        if ($old !== []) {
+            $service->record(AttendanceAudit::ACTION_UPDATED, $this->record, $old, $new);
+        }
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             ViewAction::make()->extraAttributes(['class' => 'rb-soft']),
-            DeleteAction::make()->extraAttributes(['class' => 'rb-danger']),
+            DeleteAction::make()
+                ->extraAttributes(['class' => 'rb-danger'])
+                ->after(function (Attendance $record): void {
+                    $service = app(AttendanceAuditService::class);
+
+                    $service->record(
+                        AttendanceAudit::ACTION_DELETED,
+                        $record,
+                        $service->snapshot($record),
+                        [],
+                    );
+                }),
         ];
     }
 
@@ -68,3 +102,4 @@ CSS;
         return parent::getCancelFormAction()->extraAttributes(['class' => 'rb-cancel']);
     }
 }
+

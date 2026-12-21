@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Attendances\Tables;
 use App\Models\PayrollSetting;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
+use App\Models\AttendanceAudit;
+use App\Services\AttendanceAuditService;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Support\Enums\FontWeight;
@@ -102,8 +104,8 @@ class AttendancesTable
                         DatePicker::make('until')->label('إلى'),
                     ])
                     ->query(fn ($query, array $data) => $query
-                        ->when($data['from'] ?? null, fn ($query, $date) => $query->whereDate('work_date', '>=', $date))
-                        ->when($data['until'] ?? null, fn ($query, $date) => $query->whereDate('work_date', '<=', $date))),
+                        ->when($data['from'] ?? null, fn ($query, $date) => $query->where('work_date', '>=', $date))
+                        ->when($data['until'] ?? null, fn ($query, $date) => $query->where('work_date', '<=', $date))),
 
                 SelectFilter::make('company_id')
                     ->label('الشركة')
@@ -177,7 +179,19 @@ class AttendancesTable
             ], position: RecordActionsPosition::AfterColumns)
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->after(function ($records): void {
+                            $service = app(AttendanceAuditService::class);
+
+                            foreach ($records as $record) {
+                                $service->record(
+                                    AttendanceAudit::ACTION_DELETED,
+                                    $record,
+                                    $service->snapshot($record),
+                                    [],
+                                );
+                            }
+                        }),
                 ]),
             ]);
     }
@@ -296,5 +310,6 @@ class AttendancesTable
         return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 }
+
 
 

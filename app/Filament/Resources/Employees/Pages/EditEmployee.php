@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Employees\Pages;
 use App\Filament\Resources\Employees\Concerns\HandlesShiftAssignments;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Filament\Resources\Employees\EmployeesStyle;
+use App\Services\LocationAssignmentService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
@@ -31,9 +32,16 @@ class EditEmployee extends EditRecord
         return parent::getCancelFormAction()->extraAttributes(['class' => 'rb-cancel']);
     }
 
+    /** @var array<int, int> */
+    protected array $pendingLocationIds = [];
+
+    protected bool $locationIdsSubmitted = false;
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $record = $this->getRecord();
+
+        $data['location_ids'] = app(LocationAssignmentService::class)->assignedLocationIds($record);
 
         $data['shift_ids'] = $record
             ->shifts()
@@ -85,6 +93,11 @@ class EditEmployee extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $this->locationIdsSubmitted = array_key_exists('location_ids', $data);
+        $this->pendingLocationIds = array_map('intval', (array) ($data['location_ids'] ?? []));
+
+        unset($data['location_ids']);
+
         return $this->storeAdditionalShiftIds($data);
     }
 
@@ -99,7 +112,12 @@ class EditEmployee extends EditRecord
     protected function afterSave(): void
     {
         $this->syncAdditionalShifts($this->record);
+
+        if ($this->locationIdsSubmitted) {
+            app(LocationAssignmentService::class)->syncEmployeeLocations($this->record, $this->pendingLocationIds);
+        }
     }
 }
+
 
 

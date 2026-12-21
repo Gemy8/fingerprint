@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Employees\Schemas;
 
+use App\Filament\Concerns\LocationAssignmentFields;
 use App\Models\Employee;
 use App\Models\Shift;
 use Filament\Forms\Components\CheckboxList;
@@ -254,6 +255,7 @@ class EmployeeForm
                     ])
                     ->columnSpanFull(),
 
+                LocationAssignmentFields::locationSection(fn (callable $get): int => (int) $get('company_id')),
             ]);
     }
 
@@ -304,3 +306,4 @@ class EmployeeForm
         ];
     }
 }
+

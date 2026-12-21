@@ -7,7 +7,10 @@ use App\Imports\FingerprintLogsImport;
 use App\Imports\FingerprintLogsPreviewImport;
 use App\Imports\Support\RawBiffRows;
 use App\Models\Attendance;
+use App\Models\AttendanceAudit;
 use App\Models\Company;
+use App\Models\FingerprintLog;
+use App\Services\AttendanceAuditService;
 use App\Services\AttendanceEngineService;
 use App\Services\SubscriptionService;
 use BackedEnum;
@@ -15,6 +18,7 @@ use Carbon\Carbon;
 use Filament\Forms;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
@@ -65,6 +69,7 @@ class ExcelImport extends Page implements HasForms
         $this->form->fill([
             'company_id' => $this->defaultCompanyId(),
             'process_date' => now()->toDateString(),
+            'replace_existing' => true,
         ]);
     }
 
@@ -85,6 +90,12 @@ class ExcelImport extends Page implements HasForms
                         DatePicker::make('process_date')
                             ->label('يوم المعالجة')
                             ->required(),
+
+                        Toggle::make('replace_existing')
+                            ->label('استبدال بيانات اليوم قبل الاستيراد')
+                            ->helperText('مفعّل: أيام الملف هتتمسح وتتكتب من جديد. غير مفعّل: البصمات هتتضاف بس، والتعارضات هتظهر للمراجعة.')
+                            ->default(true)
+                            ->columnSpanFull(),
 
                         Forms\Components\FileUpload::make('file')
                             ->label('ملف Excel / CSV ')
@@ -142,13 +153,16 @@ class ExcelImport extends Page implements HasForms
             throw new \RuntimeException('الملف المرفوع مش موجود. ارفعه تاني وجرب.');
         }
 
+        $processDate = (string) ($data['process_date'] ?? now()->toDateString());
+        $replace = (bool) ($data['replace_existing'] ?? true);
+
         if ($this->importPreview === null) {
-            $this->prepareImportPreview($company, $path, (string) ($data['process_date'] ?? now()->toDateString()));
+            $this->prepareImportPreview($company, $path, $processDate, $replace);
 
             return;
         }
 
-        $this->applyImport($company, $path, (string) ($data['process_date'] ?? now()->toDateString()));
+        $this->applyImport($company, $path, $processDate, $replace);
     }
 
     public function setAllImportDecisions(string $decision): void
@@ -201,7 +215,7 @@ class ExcelImport extends Page implements HasForms
         return $user && ! $user->hasRole('super_admin') && count($user->activeCompanyIds()) === 1;
     }
 
-    private function prepareImportPreview(Company $company, string $path, string $processDate): void
+    private function prepareImportPreview(Company $company, string $path, string $processDate, bool $replace = true): void
     {
         [$dates, $importedCount] = $this->detectImportedDates($path);
 
@@ -212,31 +226,16 @@ class ExcelImport extends Page implements HasForms
         $oldSnapshots = $this->loadAttendanceSnapshots($company->id, $dates);
         [$summary, $newSnapshots] = $this->simulateImport($company->id, $path, $processDate);
         $conflicts = $this->buildConflicts($oldSnapshots, $newSnapshots);
+        $replacement = $this->replacementCounts($company->id, $dates);
 
-        if ($conflicts === []) {
-            $this->importPreview = null;
-            $this->importSnapshots = [];
-            $this->importDecisions = [];
-
-            $result = $this->executeImport($company, $path, $processDate, []);
-
-            $this->lastImportSummary = $result;
-
-            Notification::make()
-                ->title('تم رفع الملف بنجاح')
-                ->body('تم استيراد ' . ($result['logs'] ?? $importedCount) . ' بصمة ومراجعة ' . ($result['days'] ?? count($dates)) . ' يوم.')
-                ->success()
-                ->send();
-
-            $this->notifySkippedRows();
-
-            return;
-        }
-
+        // الاستيراد مبقاش بيتنفذ تلقائياً: لازم يعدي على خطوة تأكيد واحدة
+        // بتوضح الأيام اللي هتتأثر وعدد الصفوف والبصمات اللي هتتستبدل.
         $this->importPreview = [
             'dates' => $dates,
             'summary' => $summary,
             'conflicts' => $conflicts,
+            'replacement' => $replacement,
+            'replace' => $replace,
         ];
 
         $this->importSnapshots = $this->indexSnapshots($oldSnapshots, $conflicts);
@@ -249,34 +248,92 @@ class ExcelImport extends Page implements HasForms
         $this->lastImportSummary = null;
 
         Notification::make()
-            ->title('تم العثور على تعارضات')
-            ->body('يوجد ' . count($conflicts) . ' سجل مختلف. راجعها ثم اختر الاحتفاظ بالقديم أو اعتماد الجديد.')
+            ->title('راجع الاستيراد قبل التنفيذ')
+            ->body(
+                'الملف فيه ' . $importedCount . ' بصمة على ' . count($dates) . ' يوم. '
+                . ($replace
+                    ? 'هيتم استبدال ' . $replacement['attendance_rows'] . ' صف حضور و ' . $replacement['punch_rows'] . ' بصمة محفوظة على نفس الأيام. '
+                    : 'مفيش استبدال: البصمات هتتضاف فقط. ')
+                . (count($conflicts) > 0
+                    ? 'وفيه ' . count($conflicts) . ' سجل مختلف محتاج قرار.'
+                    : 'مفيش تعارضات.')
+            )
             ->warning()
             ->send();
 
         $this->notifySkippedRows();
     }
 
-    private function applyImport(Company $company, string $path, string $processDate): void
+    /**
+     * كم صف هيتأثر لو اخترنا الاستبدال.
+     *
+     * @param  array<int, string>  $dates
+     * @return array{attendance_rows: int, punch_rows: int}
+     */
+    private function replacementCounts(int $companyId, array $dates): array
+    {
+        if ($dates === []) {
+            return ['attendance_rows' => 0, 'punch_rows' => 0];
+        }
+
+        $attendanceRows = Attendance::query()
+            ->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereIn('work_date', $dates)
+            ->count();
+
+        $punchRows = FingerprintLog::query()
+            ->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where(function ($query) use ($dates): void {
+                foreach ($dates as $date) {
+                    $query->orWhereBetween('punch_time', [$date . ' 00:00:00', $date . ' 23:59:59']);
+                }
+            })
+            ->count();
+
+        return ['attendance_rows' => $attendanceRows, 'punch_rows' => $punchRows];
+    }
+
+    private function applyImport(Company $company, string $path, string $processDate, bool $replace = true): void
     {
         if (! $this->importPreview) {
-            $this->prepareImportPreview($company, $path, $processDate);
+            $this->prepareImportPreview($company, $path, $processDate, $replace);
 
             return;
         }
+
+        $preview = $this->importPreview;
 
         $result = $this->executeImport(
             $company,
             $path,
             $processDate,
-            $this->importSnapshots,
+            $replace ? $this->importSnapshots : [],
             $this->importDecisions,
+            $replace,
         );
 
         $this->lastImportSummary = $result;
         $this->importPreview = null;
         $this->importSnapshots = [];
         $this->importDecisions = [];
+
+        app(AttendanceAuditService::class)->record(
+            AttendanceAudit::ACTION_IMPORTED,
+            null,
+            [],
+            [
+                'file' => basename($path),
+                'dates' => $preview['dates'] ?? [],
+                'logs' => $result['logs'] ?? 0,
+                'attendance_rows' => $preview['replacement']['attendance_rows'] ?? 0,
+                'punch_rows' => $preview['replacement']['punch_rows'] ?? 0,
+                'conflicts' => count($preview['conflicts'] ?? []),
+                'replace' => $replace,
+            ],
+            (int) $company->id,
+        );
 
         Notification::make()
             ->title('تم تطبيق الاستيراد')
@@ -472,9 +529,9 @@ class ExcelImport extends Page implements HasForms
      * @param  array<string, string>  $decisions
      * @return array<string, mixed>
      */
-    private function executeImport(Company $company, string $path, string $processDate, array $restoreSnapshots = [], array $decisions = []): array
+    private function executeImport(Company $company, string $path, string $processDate, array $restoreSnapshots = [], array $decisions = [], bool $replace = true): array
     {
-        $import = new FingerprintLogsImport((int) $company->id);
+        $import = new FingerprintLogsImport((int) $company->id, $replace, auth()->id());
 
         return DB::transaction(function () use ($company, $path, $processDate, $restoreSnapshots, $decisions, $import): array {
             $this->importWithDetectedReader($import, $path);
@@ -496,6 +553,8 @@ class ExcelImport extends Page implements HasForms
             return [
                 'logs' => $import->importedCount(),
                 'days' => count($dates),
+                'replaced_attendance_rows' => $import->deletedAttendances(),
+                'replaced_punch_rows' => $import->deletedPunches(),
             ];
         });
     }
@@ -806,4 +865,5 @@ class ExcelImport extends Page implements HasForms
         return $message;
     }
 }
+
 

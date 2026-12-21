@@ -12,6 +12,7 @@ use App\Filament\Resources\Companies\Schemas\CompanyInfolist;
 use App\Filament\Resources\Companies\Tables\CompaniesTable;
 use App\Models\Company;
 use BackedEnum;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
@@ -34,7 +35,41 @@ class CompanyResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['currentSubscription.plan']);
+        return static::scopeToUserCompanies(
+            parent::getEloquentQuery()->with(['currentSubscription.plan']),
+            auth()->user(),
+        );
+    }
+
+    /**
+     * تصفية الشركات على مستوى الاستعلام نفسه، مش بإخفاء عنصر القائمة.
+     *
+     * السوبر أدمن بيشوف كل الشركات. أي مستخدم تاني بيشوف الشركات اللي هو عضو
+     * نشط فيها فقط (نفس مصدر activeCompanyIds المستخدم في باقي التطبيق).
+     * أي محاولة تفتح سجل شركة تانية بالرابط بترجع 404 لأن Filament بيحل
+     * السجل من نفس الاستعلام المفلتر.
+     *
+     * الدالة مستقلة عن Filament عشان تتختبر مباشرة.
+     */
+    public static function scopeToUserCompanies(Builder $query, ?Authenticatable $user): Builder
+    {
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+            return $query;
+        }
+
+        $companyIds = method_exists($user, 'activeCompanyIds')
+            ? array_values(array_map('intval', (array) $user->activeCompanyIds()))
+            : [];
+
+        if ($companyIds === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('companies.id', $companyIds);
     }
 
     public static function form(Schema $schema): Schema
@@ -62,3 +97,4 @@ class CompanyResource extends Resource
         ];
     }
 }
+

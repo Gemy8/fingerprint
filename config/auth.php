@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\EmployeeAccount;
 use App\Models\User;
 
 return [
@@ -42,6 +43,12 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // بوابة الموظفين (تسجيل الحضور من الموقع) منفصلة تماماً عن لوحة الإدارة.
+        'employee' => [
+            'driver' => 'session',
+            'provider' => 'employee_accounts',
+        ],
     ],
 
     /*
@@ -65,6 +72,11 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        'employee_accounts' => [
+            'driver' => 'eloquent',
+            'model' => EmployeeAccount::class,
         ],
 
         // 'users' => [
@@ -115,3 +127,4 @@ return [
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
 ];
+

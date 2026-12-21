@@ -17,6 +17,11 @@ class FingerprintLog extends Model
         'punch_time',
         'type',
         'source',
+        'location_id',
+        'latitude',
+        'longitude',
+        'accuracy_m',
+        'distance_m',
         'raw_data',
     ];
 
@@ -25,6 +30,10 @@ class FingerprintLog extends Model
         return [
             'punch_time' => 'datetime',
             'raw_data' => 'array',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'accuracy_m' => 'float',
+            'distance_m' => 'float',
         ];
     }
 
@@ -37,4 +46,11 @@ class FingerprintLog extends Model
     {
         return $this->belongsTo(Device::class);
     }
+
+    /** الموقع الذي سُجلت منه البصمة (لبصمات بوابة الموظفين). */
+    public function location()
+    {
+        return $this->belongsTo(Location::class);
+    }
 }
+

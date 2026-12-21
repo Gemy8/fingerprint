@@ -57,7 +57,9 @@ class EmployeeResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['shift', 'shifts', 'shiftSchedules.shift']);
+        return parent::getEloquentQuery()
+            ->with(['shift', 'shifts', 'shiftSchedules.shift', 'account'])
+            ->withCount('locations');
     }
 
     public static function getPages(): array
@@ -70,3 +72,4 @@ class EmployeeResource extends Resource
         ];
     }
 }
+

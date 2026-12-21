@@ -33,7 +33,7 @@ class TodayAttendanceTableWidget extends TableWidget
                 Attendance::query()
                     ->with(['employee.department', 'shift'])
                     ->where('company_id', $companyId)
-                    ->whereDate('work_date', $todayDate)
+                    ->whereBetween('work_date', [$todayDate, $todayDate])
                     ->where(function (Builder $query): void {
                         $query->where('status', 'absent')
                             ->orWhere('late_minutes', '>', 0);
@@ -90,3 +90,4 @@ class TodayAttendanceTableWidget extends TableWidget
             ]);
     }
 }
+

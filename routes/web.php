@@ -2,6 +2,7 @@
 
 use App\Exports\EmployeeImportTemplateExport;
 use App\Http\Controllers\PayrollReportController;
+use App\Http\Controllers\EmployeeAccountsPrintController;
 use App\Http\Controllers\OperationalReportController;
 use Illuminate\Support\Facades\Route;
 use Maatwebsite\Excel\Facades\Excel;
@@ -13,6 +14,10 @@ Route::get('/', function () {
 Route::get('/login', fn () => redirect()->route('filament.admin.auth.login'))->name('login');
 
 Route::middleware(['auth'])->group(function (): void {
+    // نسخة طباعة مستقلة لبيانات حسابات الموظفين (بدون تخطيط لوحة الإدارة).
+    Route::get('/admin/employee-accounts/print', [EmployeeAccountsPrintController::class, 'show'])
+        ->name('employee-accounts.print');
+
     Route::get('/employees/import-template', function () {
         return Excel::download(new EmployeeImportTemplateExport(), 'employee-import-template.xlsx');
     })->name('employees.import-template');
@@ -34,3 +39,4 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/reports/departments/{run}/excel', [OperationalReportController::class, 'departmentsExcel'])
         ->name('department-cost-reports.excel');
 });
+

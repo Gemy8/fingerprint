@@ -3,7 +3,6 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Concerns\ResolvesCompanyField;
-use App\Filament\Resources\Employees\EmployeeResource;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeShiftSchedule;
@@ -47,9 +46,25 @@ class BulkShiftAssignment extends Page implements HasForms
 
     public ?array $data = [];
 
+    /**
+     * الصفحة دي بتكتب تعيينات ورديات، فمش ينفع تفتح بصلاحية عرض.
+     *
+     * نفس منطق HasPagePermission: السوبر أدمن بيعدي، وغيره لازم يكون معاه
+     * shifts.manage (إدارة الورديات) أو employees.manage (إدارة الموظفين).
+     */
     public static function canAccess(): bool
     {
-        return EmployeeResource::canViewAny();
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+            return true;
+        }
+
+        return $user->can('shifts.manage') || $user->can('employees.manage');
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -310,4 +325,5 @@ class BulkShiftAssignment extends Page implements HasForms
         return count($names) > 10 ? $list.' وغيرهم' : $list;
     }
 }
+
 

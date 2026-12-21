@@ -38,7 +38,7 @@ class AttendanceCalendarService
 
                     if (Attendance::query()
                         ->where('employee_id', $employee->id)
-                        ->whereDate('work_date', $date)
+                        ->onDate($date)
                         ->exists()) {
                         continue;
                     }
@@ -98,7 +98,8 @@ class AttendanceCalendarService
     {
         return OfficialHoliday::query()
             ->where('company_id', $companyId)
-            ->whereDate('holiday_date', $date->toDateString())
+            ->where('holiday_date', $date->toDateString())
             ->exists();
     }
 }
+

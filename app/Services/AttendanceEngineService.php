@@ -51,7 +51,7 @@ class AttendanceEngineService
                 $previousDayDate = Carbon::parse($date)->subDay();
                 $previousDay = Attendance::query()
                     ->where('employee_id', $employee->id)
-                    ->whereDate('work_date', $previousDayDate->toDateString())
+                    ->onDate($previousDayDate->toDateString())
                     ->first();
 
                 // Overnight shifts: an early-morning punch can be yesterday's check-out, even
@@ -166,7 +166,7 @@ class AttendanceEngineService
                     $firstCurrentPunch = Carbon::parse($currentDayLogs->first()->punch_time);
                     $previousAttendance = Attendance::query()
                         ->where('employee_id', $employee->id)
-                        ->whereDate('work_date', Carbon::parse($date)->subDay()->toDateString())
+                        ->onDate(Carbon::parse($date)->subDay()->toDateString())
                         ->first();
 
                     if ($firstCurrentPunch->lessThanOrEqualTo($dayStart->copy()->addMinutes($cutoffMinutes)) && $previousAttendance) {
@@ -343,7 +343,7 @@ class AttendanceEngineService
                 $overtimeMinutes = 0;
                 $existing = Attendance::query()
                     ->where('employee_id', $employee->id)
-                    ->whereDate('work_date', $date)
+                    ->onDate($date)
                     ->first();
 
                 if ($isOfficialHoliday) {
@@ -421,7 +421,7 @@ class AttendanceEngineService
             ->each(function (Employee $employee) use ($date, $companyId): void {
                 $existingRow = Attendance::query()
                     ->where('employee_id', $employee->id)
-                    ->whereDate('work_date', $date)
+                    ->onDate($date)
                     ->first();
 
                 if ($existingRow) {
@@ -631,8 +631,8 @@ class AttendanceEngineService
             ->where('employee_id', $employeeId)
             ->where('status', 'approved')
             ->where('leave_type', '!=', 'permission')
-            ->whereDate('start_date', '<=', $date->toDateString())
-            ->whereDate('end_date', '>=', $date->toDateString())
+            ->where('start_date', '<=', $date->toDateString())
+            ->where('end_date', '>=', $date->toDateString())
             ->exists();
     }
 
@@ -657,7 +657,7 @@ class AttendanceEngineService
 
             $row = Attendance::query()->withoutGlobalScopes()
                 ->where('employee_id', $employeeId)
-                ->whereDate('work_date', $date->toDateString())
+                ->onDate($date->toDateString())
                 ->first();
             $onLeave = $this->hasApprovedLeave($employeeId, $date);
 
@@ -1173,9 +1173,10 @@ class AttendanceEngineService
     {
         return OfficialHoliday::query()
             ->where('company_id', $companyId)
-            ->whereDate('holiday_date', $date->toDateString())
+            ->where('holiday_date', $date->toDateString())
             ->exists();
     }
 }
+
 
 

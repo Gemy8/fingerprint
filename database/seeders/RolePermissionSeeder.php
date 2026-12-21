@@ -45,6 +45,8 @@ class RolePermissionSeeder extends Seeder
             'payroll_settings.manage' => 'إدارة إعدادات المرتبات',
             'adjustments.manage' => 'إدارة المكافآت والخصومات',
             'loans.manage' => 'إدارة السلف',
+            'locations.view' => 'عرض مواقع البصمة',
+            'locations.manage' => 'إدارة مواقع البصمة',
         ];
 
         foreach ($permissions as $permission => $displayName) {
@@ -65,6 +67,7 @@ class RolePermissionSeeder extends Seeder
         $companyAdmin->syncPermissions([
             'companies.view', 'employees.view', 'employees.manage', 'departments.view', 'departments.manage',
             'shifts.view', 'shifts.manage', 'devices.view', 'devices.manage', 'devices.sync',
+            'locations.view', 'locations.manage',
             'attendance.view', 'attendance.manage', 'leave.view', 'leave.manage', 'leave.approve',
             'official_holidays.view', 'official_holidays.manage',
             'payroll.view', 'payroll.calculate', 'payroll.approve', 'payroll.reopen', 'payroll_settings.manage', 'adjustments.manage', 'loans.manage',
@@ -75,7 +78,7 @@ class RolePermissionSeeder extends Seeder
             'employees.view', 'employees.manage', 'departments.view', 'departments.manage',
             'attendance.view', 'attendance.manage', 'leave.view', 'leave.manage', 'leave.approve',
             'official_holidays.view', 'official_holidays.manage',
-            'devices.view',
+            'devices.view', 'locations.view',
         ]);
 
         $payrollOfficer->syncPermissions([
@@ -88,3 +91,4 @@ class RolePermissionSeeder extends Seeder
         ]);
     }
 }
+

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Employees\Pages;
 use App\Exports\EmployeeImportTemplateExport;
 use App\Filament\Concerns\ResolvesCompanyField;
 use App\Filament\Pages\BulkShiftAssignment;
+use App\Filament\Pages\EmployeeAccounts;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Filament\Resources\Employees\EmployeesStyle;
 use App\Imports\EmployeesImport;
@@ -38,6 +39,13 @@ class ListEmployees extends ListRecords
                 ->color('gray')
                 ->extraAttributes(['class' => 'rb-soft'])
                 ->url(BulkShiftAssignment::getUrl()),
+            Action::make('employeeAccounts')
+                ->label('حسابات الموظفين')
+                ->icon('heroicon-o-identification')
+                ->color('gray')
+                ->extraAttributes(['class' => 'rb-soft'])
+                ->visible(fn (): bool => EmployeeResource::canCreate())
+                ->url(EmployeeAccounts::getUrl()),
             Action::make('downloadTemplate')
                 ->label('تحميل قالب Excel')
                 ->icon('heroicon-o-arrow-down-tray')
@@ -85,3 +93,4 @@ class ListEmployees extends ListRecords
         ];
     }
 }
+

@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Attendances\Pages;
 
 use App\Filament\Resources\Attendances\AttendanceResource;
+use App\Models\AttendanceAudit;
+use App\Services\AttendanceAuditService;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Support\Facades\FilamentView;
@@ -48,6 +50,18 @@ body.attendance-form-page .rb-danger:hover{background:#fecaca!important}
 CSS;
     }
 
+    protected function afterCreate(): void
+    {
+        $service = app(AttendanceAuditService::class);
+
+        $service->record(
+            AttendanceAudit::ACTION_CREATED,
+            $this->record,
+            [],
+            $service->snapshot($this->record),
+        );
+    }
+
     protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()->extraAttributes(['class' => 'rb-primary']);
@@ -63,3 +77,4 @@ CSS;
         return parent::getCancelFormAction()->extraAttributes(['class' => 'rb-cancel']);
     }
 }
+

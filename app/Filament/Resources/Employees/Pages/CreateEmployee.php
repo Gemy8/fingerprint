@@ -6,6 +6,7 @@ use App\Filament\Resources\Employees\Concerns\HandlesShiftAssignments;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Filament\Resources\Employees\EmployeesStyle;
 use App\Models\Company;
+use App\Services\LocationAssignmentService;
 use App\Services\SubscriptionService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -38,8 +39,15 @@ class CreateEmployee extends CreateRecord
         return parent::getCancelFormAction()->extraAttributes(['class' => 'rb-cancel']);
     }
 
+    /** @var array<int, int> */
+    protected array $pendingLocationIds = [];
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        $this->pendingLocationIds = array_map('intval', (array) ($data['location_ids'] ?? []));
+
+        unset($data['location_ids']);
+
         return $this->storeAdditionalShiftIds($data);
     }
 
@@ -63,6 +71,9 @@ class CreateEmployee extends CreateRecord
     protected function afterCreate(): void
     {
         $this->syncAdditionalShifts($this->record);
+
+        app(LocationAssignmentService::class)->syncEmployeeLocations($this->record, $this->pendingLocationIds);
     }
 }
+
 

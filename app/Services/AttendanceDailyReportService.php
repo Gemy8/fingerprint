@@ -44,7 +44,7 @@ class AttendanceDailyReportService
                 });
             })
             ->when($reportType === 'range', fn ($builder) => $builder->whereBetween('work_date', [$periodStart->toDateString(), $periodEnd->toDateString()]))
-            ->when($reportType !== 'range', fn ($builder) => $builder->whereDate('work_date', $workDate->toDateString()))
+            ->when($reportType !== 'range', fn ($builder) => $builder->whereBetween('work_date', [$workDate->toDateString(), $workDate->toDateString()]))
             ->orderBy('work_date')
             ->orderBy('employee_id')
             ->get()
@@ -228,10 +228,10 @@ class AttendanceDailyReportService
             ->where('company_id', $companyId);
 
         if ($reportType === 'range') {
-            $query->whereDate('holiday_date', '>=', $periodStart->toDateString())
-                ->whereDate('holiday_date', '<=', $periodEnd->toDateString());
+            $query->where('holiday_date', '>=', $periodStart->toDateString())
+                ->where('holiday_date', '<=', $periodEnd->toDateString());
         } else {
-            $query->whereDate('holiday_date', $workDate->toDateString());
+            $query->where('holiday_date', $workDate->toDateString());
         }
 
         return $query
@@ -240,4 +240,5 @@ class AttendanceDailyReportService
             ->values();
     }
 }
+
 

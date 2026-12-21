@@ -21,8 +21,19 @@ class FingerprintLogsImport implements ToCollection
     /** @var array<string, array{row: int, column: string, value: string}> */
     private array $invalidRows = [];
 
-    public function __construct(private readonly int $companyId)
-    {
+    private int $deletedAttendances = 0;
+
+    private int $deletedPunches = 0;
+
+    /**
+     * @param  bool  $replaceExisting  false = إضافة البصمات فقط من غير حذف بيانات اليوم
+     * @param  int|null  $actorId  المستخدم اللي رفع الملف، بيتسجل على كل بصمة
+     */
+    public function __construct(
+        private readonly int $companyId,
+        private readonly bool $replaceExisting = true,
+        private readonly ?int $actorId = null,
+    ) {
     }
 
     public function collection(Collection $rows): void
@@ -35,15 +46,21 @@ class FingerprintLogsImport implements ToCollection
         $datesToReplace = $this->extractImportedDates($dataRows, $timeIndex, $skipHeader);
 
         DB::transaction(function () use ($dataRows, $headerMap, $timeIndex, $skipHeader, $datesToReplace): void {
-            if ($datesToReplace !== []) {
-                Attendance::query()
+            if ($this->replaceExisting && $datesToReplace !== []) {
+                // whereIn على عمود work_date (نوعه date) بيستخدم الفهرس،
+                // بدل DATE(work_date) اللي بيمنع استخدامه.
+                $this->deletedAttendances = Attendance::query()
                     ->where('company_id', $this->companyId)
-                    ->whereIn(DB::raw('DATE(work_date)'), $datesToReplace)
+                    ->whereIn('work_date', $datesToReplace)
                     ->delete();
 
-                FingerprintLog::query()
+                $this->deletedPunches = FingerprintLog::query()
                     ->where('company_id', $this->companyId)
-                    ->whereIn(DB::raw('DATE(punch_time)'), $datesToReplace)
+                    ->where(function ($query) use ($datesToReplace): void {
+                        foreach ($datesToReplace as $date) {
+                            $query->orWhereBetween('punch_time', [$date . ' 00:00:00', $date . ' 23:59:59']);
+                        }
+                    })
                     ->delete();
             }
 
@@ -81,6 +98,8 @@ class FingerprintLogsImport implements ToCollection
                         'device_id' => null,
                         'type' => $this->parsePunchTypeFromState($stateValue),
                         'source' => 'excel',
+                        'imported_by' => $this->actorId,
+                        'imported_at' => now(),
                         'raw_data' => $row->toArray(),
                     ],
                 );
@@ -94,6 +113,18 @@ class FingerprintLogsImport implements ToCollection
     public function importedCount(): int
     {
         return $this->importedCount;
+    }
+
+    /** عدد صفوف الحضور اللي اتحذفت قبل الاستيراد. */
+    public function deletedAttendances(): int
+    {
+        return $this->deletedAttendances;
+    }
+
+    /** عدد البصمات اللي اتحذفت قبل الاستيراد. */
+    public function deletedPunches(): int
+    {
+        return $this->deletedPunches;
     }
 
     public function importedDates(): array
@@ -325,4 +356,5 @@ class FingerprintLogsImport implements ToCollection
         }
     }
 }
+
 

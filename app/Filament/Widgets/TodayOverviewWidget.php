@@ -31,7 +31,7 @@ class TodayOverviewWidget extends Widget
 
         $rows = Attendance::query()
             ->where('company_id', $companyId)
-            ->whereDate('work_date', $todayDate)
+            ->whereBetween('work_date', [$todayDate, $todayDate])
             ->get(['employee_id', 'status', 'check_in_time', 'late_minutes']);
 
         $present = $rows->whereNotNull('check_in_time')->pluck('employee_id')->unique()->count();
@@ -42,8 +42,8 @@ class TodayOverviewWidget extends Widget
             ->where('company_id', $companyId)
             ->where('status', 'approved')
             ->where('leave_type', '!=', 'permission')
-            ->whereDate('start_date', '<=', $todayDate)
-            ->whereDate('end_date', '>=', $todayDate)
+            ->where('start_date', '<=', $todayDate)
+            ->where('end_date', '>=', $todayDate)
             ->distinct()
             ->count('employee_id');
 
@@ -98,3 +98,4 @@ class TodayOverviewWidget extends Widget
         ];
     }
 }
+
