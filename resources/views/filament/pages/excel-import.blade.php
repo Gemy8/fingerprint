@@ -216,6 +216,30 @@
                     </div>
                 </div>
 
+                @php
+                    $replacement = $importPreview['replacement'] ?? ['attendance_rows' => 0, 'punch_rows' => 0];
+                    $previewDates = $importPreview['dates'] ?? [];
+                    $willReplace = (bool) ($importPreview['replace'] ?? true);
+                @endphp
+
+                <div class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-7 text-amber-900">
+                    <p class="font-bold">
+                        @if ($willReplace)
+                            هيتم استبدال {{ $replacement['attendance_rows'] }} صف حضور و {{ $replacement['punch_rows'] }} بصمة محفوظة.
+                        @else
+                            وضع الإضافة فقط: مش هيتم حذف أي صف موجود، والبصمات الجديدة هتتضاف.
+                        @endif
+                    </p>
+
+                    <p>
+                        الأيام اللي هتتأثر: {{ $previewDates === [] ? '—' : implode('، ', $previewDates) }}
+                    </p>
+
+                    <p class="font-bold">
+                        اضغط «تنفيذ الاستيراد» للتأكيد، أو ارفع ملف تاني لتغيير الاختيار.
+                    </p>
+                </div>
+
                 <p class="import-preview-text">
                     تمت معالجة {{ $importPreview['summary']['logs'] ?? 0 }} بصمة على {{ $importPreview['summary']['days'] ?? 0 }} يوم.
                     راجع السجلات المختلفة ثم اختر الاحتفاظ بالقديم أو اعتماد الجديد.
@@ -309,4 +333,5 @@
         </div>
     @endif
 </x-filament-panels::page>
+
 
