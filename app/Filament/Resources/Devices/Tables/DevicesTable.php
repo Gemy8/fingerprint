@@ -2,11 +2,11 @@
 
 namespace App\Filament\Resources\Devices\Tables;
 
-use App\Filament\Pages\DeviceSyncReview;
-use App\Filament\Resources\Devices\Pages\ListDevices;
+use App\Services\DeviceSyncRunner;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -16,6 +16,8 @@ class DevicesTable
     public static function configure(Table $table): Table
     {
         return $table
+            // الصفحة بتتحدث لوحدها عشان نتيجة المزامنة الخلفية تظهر من غير ما يعمل تحديث.
+            ->poll('5s')
             ->columns([
                 TextColumn::make('device_type')
                     ->label('نوع الجهاز')
@@ -45,6 +47,21 @@ class DevicesTable
                 IconColumn::make('status')
                     ->label('نشط')
                     ->boolean(),
+
+                TextColumn::make('last_sync_at')
+                    ->label('آخر مزامنة')
+                    ->state(fn ($record): string => DeviceSyncRunner::lastRunText($record)),
+
+                TextColumn::make('last_sync_state')
+                    ->label('الحالة')
+                    ->badge()
+                    ->state(fn ($record): string => DeviceSyncRunner::statusLabel(DeviceSyncRunner::statusFor($record)['status']))
+                    ->color(fn ($record): string => DeviceSyncRunner::statusColor(DeviceSyncRunner::statusFor($record)['status'])),
+
+                TextColumn::make('last_sync_detail')
+                    ->label('تفاصيل آخر مزامنة')
+                    ->state(fn ($record): string => DeviceSyncRunner::statusFor($record)['message'] ?: '—')
+                    ->wrap(),
             ])
             ->recordUrl(fn ($record): string => \App\Filament\Resources\Devices\DeviceResource::getUrl('edit', ['record' => $record]))
             ->recordActions([
@@ -53,11 +70,27 @@ class DevicesTable
                     ->icon('heroicon-m-arrow-path')
                     ->color('primary')
                     ->visible(fn (): bool => static::canManageDevices())
-                    ->extraAttributes([
-                        'class' => 'rb-soft',
-                        'onclick' => ListDevices::overlayJs('جاري الاتصال بجهاز البصمة...'),
-                    ])
-                    ->url(fn ($record): string => DeviceSyncReview::getUrl(['device' => $record])),
+                    ->extraAttributes(['class' => 'rb-soft'])
+                    ->action(function ($record): void {
+                        // نفس فكرة الزر الجماعي: مفيش اتصال بالجهاز جوه الطلب.
+                        $result = app(DeviceSyncRunner::class)->start((int) $record->id);
+
+                        if ($result['started']) {
+                            Notification::make()
+                                ->title('بدأت مزامنة الجهاز في الخلفية')
+                                ->body($result['message'])
+                                ->success()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title($result['busy'] ? 'فيه مزامنة شغالة بالفعل' : 'مش ممكن تبدأ المزامنة')
+                            ->body($result['message'])
+                            ->warning()
+                            ->send();
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

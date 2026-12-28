@@ -25,3 +25,4 @@ return [
     'location_default_radius_m' => (int) env('HR_LOCATION_DEFAULT_RADIUS_M', 150),
 ];
 
+

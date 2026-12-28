@@ -8,8 +8,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Needs ONE cron entry on the server:  * * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1
+// محتاج مهمة مجدولة واحدة على السيرفر بتشغّل:  php artisan schedule:run  كل دقيقة.
+// سحب البصمات من الجهاز بياخد دقيقة أو أكتر (الجهاز فيه آلاف البصمات)، فبنشغّله
+// في نفس العملية بدل runInBackground عشان يشتغل حتى لو السيرفر مقفّل proc_open.
+// withoutOverlapping بيمنع تشغيلين في نفس الوقت.
 Schedule::command('attendance:sync')
     ->everyFiveMinutes()
-    ->withoutOverlapping(10)
-    ->runInBackground();
+    ->withoutOverlapping(10);

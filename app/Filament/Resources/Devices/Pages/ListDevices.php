@@ -3,8 +3,7 @@
 namespace App\Filament\Resources\Devices\Pages;
 
 use App\Filament\Resources\Devices\DeviceResource;
-use App\Models\Device;
-use App\Services\DeviceAttendanceSyncService;
+use App\Services\DeviceSyncRunner;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Notifications\Notification;
@@ -21,15 +20,23 @@ class ListDevices extends ListRecords
     {
         FilamentView::registerRenderHook(
             PanelsRenderHook::PAGE_START,
-            fn (): string => new HtmlString('<style>' . self::pageCss() . '</style>'),
+            fn (): string => new HtmlString('<style>' . self::pageCss() . '</style>' . self::note()),
             scopes: static::class,
         );
     }
 
-    /** JS يعرض شاشة "جاري..." فوق الصفحة فور الضغط، مع زر × للإخفاء. */
+    /** JS يعرض شاشة "جاري..." فوق الصفحة، مع زر × للإخفاء. */
     public static function overlayJs(string $message): string
     {
         return "(function(m){var o=document.getElementById('rb-sync-overlay');if(!o){o=document.createElement('div');o.id='rb-sync-overlay';var b=document.createElement('div');b.className='rb-sync-box';var x=document.createElement('button');x.type='button';x.className='rb-sync-close';x.textContent='×';x.title='إخفاء';x.onclick=function(){o.style.display='none';};var s=document.createElement('div');s.className='rb-sync-spin';var t=document.createElement('div');t.className='rb-sync-title';var p=document.createElement('div');p.className='rb-sync-sub';p.textContent='اضغط × للإخفاء، والمزامنة ستكمل في الخلفية ويظهر إشعار عند انتهائها.';var w=document.createElement('div');w.className='rb-sync-track';var i=document.createElement('div');i.className='rb-sync-fill';w.appendChild(i);b.appendChild(x);b.appendChild(s);b.appendChild(t);b.appendChild(p);b.appendChild(w);o.appendChild(b);document.body.appendChild(o);}o.querySelector('.rb-sync-title').textContent=m;o.style.display='flex';})('" . $message . "')";
+    }
+
+    /** سطر توضيحي فوق الجدول: المزامنة بتشتغل في الخلفية. */
+    private static function note(): string
+    {
+        return '<div class="rb-sync-note">المزامنة بتشتغل في الخلفية ومش بتربط بوقت الصفحة. '
+            . 'بعد ما تضغط «مزامنة كل الأجهزة النشطة» استنى دقيقة، والنتيجة هتظهر لوحدها في عمود «نتيجة آخر مزامنة» '
+            . 'لكل جهاز (وقت آخر مزامنة، عدد البصمات، وسبب الفشل لو حصل).</div>';
     }
 
     private static function pageCss(): string
@@ -41,6 +48,7 @@ class ListDevices extends ListRecords
 .fi-resource-devices .rb-soft:hover{background:#a5b4fc!important}
 .fi-resource-devices .fi-ta-ctn{background:#fff!important;border:1px solid #e5e7f0!important;border-top:3px solid #6366f1!important;border-radius:14px!important;box-shadow:0 1px 3px rgba(79,70,229,.08)!important;overflow:hidden}
 .fi-resource-devices .fi-ta-header-cell{background:#eef2ff!important;color:#312e81!important;font-weight:700!important}
+.rb-sync-note{margin:0 0 12px;padding:10px 14px;border:1px solid #e0e7ff;border-radius:10px;background:#eef2ff;color:#3730a3;font-size:12.5px;line-height:1.8;direction:rtl}
 #rb-sync-overlay{display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;background:rgba(244,245,249,.78)}
 #rb-sync-overlay .rb-sync-box{position:relative;background:#fff;border-radius:18px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 18px 40px -18px rgba(99,102,241,.35),inset 0 4px 0 #818cf8;padding:24px 28px;min-width:280px;max-width:90vw;text-align:center;direction:rtl}
 #rb-sync-overlay .rb-sync-spin{width:38px;height:38px;margin:0 auto 12px;border:4px solid #eef2ff;border-top-color:#6366f1;border-radius:50%;animation:rbspin .8s linear infinite}
@@ -62,35 +70,27 @@ CSS;
                 ->label('مزامنة كل الأجهزة النشطة')
                 ->icon('heroicon-m-arrow-path')
                 ->color('primary')
-                ->extraAttributes([
-                    'class' => 'rb-soft',
-                    'onclick' => self::overlayJs('جاري المزامنة مع أجهزة البصمة...'),
-                ])
+                ->extraAttributes(['class' => 'rb-soft'])
                 ->action(function (): void {
-                    try {
-                        $devices = Device::query()->where('status', true)->get();
-                        $imported = 0;
-                        $days = 0;
-                        $failed = 0;
+                    // مفيش أي اتصال بالجهاز هنا: الطلب بيرجع في أجزاء من الثانية،
+                    // والسحب نفسه بيتنفذ في عملية مستقلة (attendance:sync).
+                    $result = app(DeviceSyncRunner::class)->start();
 
-                        foreach ($devices as $device) {
-                            $result = app(DeviceAttendanceSyncService::class)->syncDevice($device);
-                            if ($result['ok']) {
-                                $imported += (int) $result['imported'];
-                                $days += (int) $result['days'];
-                            } else {
-                                $failed++;
-                            }
-                        }
-
+                    if ($result['started']) {
                         Notification::make()
-                            ->title('تمت المزامنة الجماعية')
-                            ->body('تم استيراد ' . $imported . ' بصمة ومعالجة ' . $days . ' يوم. الأجهزة الفاشلة: ' . $failed)
+                            ->title('بدأت المزامنة في الخلفية')
+                            ->body($result['message'])
                             ->success()
                             ->send();
-                    } finally {
-                        $this->js("document.getElementById('rb-sync-overlay')?.remove()");
+
+                        return;
                     }
+
+                    Notification::make()
+                        ->title($result['busy'] ? 'فيه مزامنة شغالة بالفعل' : 'مش ممكن تبدأ المزامنة')
+                        ->body($result['message'])
+                        ->warning()
+                        ->send();
                 }),
             CreateAction::make()->extraAttributes(['class' => 'rb-primary']),
         ];
