@@ -138,6 +138,11 @@ class SyncAttendanceCommand extends Command
 
                 $pulled = number_format(count($response['logs']));
 
+                // عدد الأيام اللي الحساب غيّر فيها حاجة فعلًا. اليوم اللي بيتفحص
+                // ومالوش نتيجة جديدة (زي بصمة بعد نص الليل بتتحسب لليوم اللي قبله)
+                // مش بيتعدّ هنا، عشان المزامنة المتكررة ما تقولش «اتحسب من جديد» كل مرة.
+                $rebuilt = (int) ($result['days_rebuilt'] ?? 0);
+
                 if ((int) ($result['new'] ?? 0) > 0) {
                     $message = sprintf(
                         'اتسحبت %s بصمة، منها %s جديدة في %d يوم — %d ثانية',
@@ -146,11 +151,15 @@ class SyncAttendanceCommand extends Command
                         (int) $result['days'],
                         $seconds,
                     );
-                } elseif ((int) $result['days'] > 0) {
+
+                    if ($rebuilt > 0) {
+                        $message .= sprintf(' — واتحسب من جديد %d يوم', $rebuilt);
+                    }
+                } elseif ($rebuilt > 0) {
                     $message = sprintf(
                         'اتسحبت %s بصمة — مفيش جديدة، واتحسب من جديد %d يوم — %d ثانية',
                         $pulled,
-                        (int) $result['days'],
+                        $rebuilt,
                         $seconds,
                     );
                 } else {

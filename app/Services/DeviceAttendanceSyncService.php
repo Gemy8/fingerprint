@@ -139,9 +139,16 @@ class DeviceAttendanceSyncService
         $processDays = $daysToProcess + $rebuildDays;
 
         $protected = 0;
+        $rebuiltDays = 0;
 
         foreach (array_keys($processDays) as $date) {
-            $protected += $this->processDay((string) $date, (int) $device->company_id);
+            $dayResult = $this->processDay((string) $date, (int) $device->company_id);
+            $protected += $dayResult['protected'];
+
+            // بنعدّ اليوم «اتحسب من جديد» بس لو الحساب غيّر فيه حاجة فعلًا.
+            if ($dayResult['changed'] && isset($rebuildDays[(string) $date])) {
+                $rebuiltDays++;
+            }
         }
 
         $unmatched = $this->unmatchedPunchCodes((int) $device->company_id, array_keys($codes));
@@ -153,11 +160,11 @@ class DeviceAttendanceSyncService
                 count($daysToProcess),
             );
 
-            if ($rebuildDays !== []) {
-                $message .= sprintf(' — واتحسب من جديد %d يوم ناقص', count($rebuildDays));
+            if ($rebuiltDays > 0) {
+                $message .= sprintf(' — واتحسب من جديد %d يوم', $rebuiltDays);
             }
-        } elseif ($rebuildDays !== []) {
-            $message = sprintf('مفيش بصمات جديدة — اتحسب من جديد %d يوم', count($rebuildDays));
+        } elseif ($rebuiltDays > 0) {
+            $message = sprintf('مفيش بصمات جديدة — اتحسب من جديد %d يوم', $rebuiltDays);
         } else {
             $message = 'مفيش بصمات جديدة';
         }
@@ -189,7 +196,7 @@ class DeviceAttendanceSyncService
                 'logs' => $imported,
                 'new' => $newPunches,
                 'days' => count($processDays),
-                'rebuilt' => count($rebuildDays),
+                'rebuilt' => $rebuiltDays,
                 'protected' => $protected,
             ],
             (int) $device->company_id,
@@ -200,7 +207,7 @@ class DeviceAttendanceSyncService
             'imported' => $imported,
             'new' => $newPunches,
             'days' => count($processDays),
-            'days_rebuilt' => count($rebuildDays),
+            'days_rebuilt' => $rebuiltDays,
             'days_with_punches' => count($daysWithPunches),
             'protected' => $protected,
             'unmatched' => $unmatched,
@@ -269,10 +276,16 @@ class DeviceAttendanceSyncService
     /**
      * إعادة حساب يوم واحد، مع إرجاع أي صف عدّله إنسان لصورته اللي سابها.
      *
-     * @return int  عدد الصفوف اللي اتحميت
+     * بيرجّع كمان هل اليوم اتغيّر فعلاً: يوم بصماته مش قابلة للحساب (زي بصمة
+     * بعد نص الليل بتتحسب انصراف لليوم اللي قبله) بيتحسب من غير ما يتغيّر فيه
+     * حاجة، فمينفعش نعدّه «اتحسب من جديد» في نتيجة المزامنة كل مرة.
+     *
+     * @return array{changed: bool, protected: int}
      */
-    private function processDay(string $date, int $companyId): int
+    private function processDay(string $date, int $companyId): array
     {
+        $before = $this->dayFingerprint($companyId, $date);
+
         $snapshots = $this->manuallyEditedRows($companyId, $date);
 
         app(AttendanceEngineService::class)->processDaily($date, $companyId);
@@ -286,7 +299,32 @@ class DeviceAttendanceSyncService
             $restored++;
         }
 
-        return $restored;
+        return [
+            'changed' => $this->dayFingerprint($companyId, $date) !== $before,
+            'protected' => $restored,
+        ];
+    }
+
+    /** بصمة مختصرة لصفوف اليوم، للمقارنة قبل الحساب وبعده. */
+    private function dayFingerprint(int $companyId, string $date): string
+    {
+        $rows = Attendance::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->onDate($date)
+            ->orderBy('id')
+            ->get(['id', 'employee_id', 'check_in_time', 'check_out_time', 'status', 'total_hours', 'late_minutes', 'overtime_minutes', 'early_leave_minutes']);
+
+        return md5($rows->map(fn (Attendance $row): string => implode('|', [
+            (string) $row->id,
+            (string) $row->employee_id,
+            $row->check_in_time?->toDateTimeString() ?? '',
+            $row->check_out_time?->toDateTimeString() ?? '',
+            (string) $row->status,
+            (string) $row->total_hours,
+            (string) $row->late_minutes,
+            (string) $row->overtime_minutes,
+            (string) $row->early_leave_minutes,
+        ]))->implode(';'));
     }
 
     /**
