@@ -43,25 +43,18 @@ class DeviceSyncReview extends Page
 
     public function mount(): void
     {
-        $device = Device::query()->findOrFail((int) request()->query('device'));
-        $this->deviceId = (int) $device->id;
+        // الصفحة دي كانت بتسحب كل بصمات الجهاز جوه طلب الويب، وده بيمسك الصفحة
+        // دقيقة أو أكتر (الجهاز فيه آلاف البصمات) والسيرفر بيقطع الطلب. المزامنة
+        // بقت بتشتغل في الخلفية من صفحة الأجهزة، فالتحويل هنا بدل التعليق.
+        $this->deviceId = (int) request()->query('device');
 
-        $response = app(DeviceAttendanceSyncService::class)->fetchDeviceLogs($device);
+        Notification::make()
+            ->title('مزامنة الجهاز بقت من صفحة الأجهزة')
+            ->body('افتح صفحة أجهزة البصمة واضغط «مزامنة الآن»، والمزامنة هتشتغل في الخلفية والنتيجة هتظهر في الجدول.')
+            ->info()
+            ->send();
 
-        if (! $response['ok']) {
-            Notification::make()
-                ->title('فشل الاتصال بجهاز البصمة')
-                ->body($response['message'] ?? 'تعذر قراءة سجلات الجهاز.')
-                ->danger()
-                ->send();
-
-            $this->redirect(DeviceResource::getUrl('index'));
-
-            return;
-        }
-
-        $this->deviceLogs = array_values($response['logs']);
-        $this->prepareReview($device);
+        $this->redirect(DeviceResource::getUrl('index'));
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -250,3 +243,4 @@ class DeviceSyncReview extends Page
         ][$field] ?? $field;
     }
 }
+

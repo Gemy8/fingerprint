@@ -37,12 +37,16 @@ class Company extends Model
         ];
     }
 
-    /** Last day (inclusive) a company may still use the system: subscription_end + grace days. null = no expiry. */
+    /**
+     * آخر يوم (شامل) تقدر الشركة تستخدم النظام فيه = تاريخ نهاية الاشتراك نفسه.
+     * مفيش أي أيام مهلة: أول ما التاريخ يعدّي نهاية الاشتراك، الشركة بتتوقف فورًا.
+     * null = بدون تاريخ انتهاء (مفتوحة).
+     */
     public function accessUntil(): ?Carbon
     {
         $end = $this->subscription_end;
 
-        return $end ? Carbon::parse($end)->startOfDay()->addDays(max(0, (int) config('hr.subscription_grace_days', 3))) : null;
+        return $end ? Carbon::parse($end)->startOfDay() : null;
     }
 
     public function isSubscriptionValid(): bool
@@ -52,13 +56,13 @@ class Company extends Model
         return $until === null || now('Africa/Cairo')->toDateString() <= $until->toDateString();
     }
 
-    /** Adds "subscription not expired (incl. grace)" to a query on the companies table. */
+    /** Adds "subscription not expired" to a query on the companies table. */
     public static function whereSubscriptionValid($query, string $column = 'companies.subscription_end')
     {
-        $oldestValidEnd = now('Africa/Cairo')->subDays(max(0, (int) config('hr.subscription_grace_days', 3)))->toDateString();
+        $today = now('Africa/Cairo')->toDateString();
 
-        return $query->where(function ($q) use ($column, $oldestValidEnd): void {
-            $q->whereNull($column)->orWhereDate($column, '>=', $oldestValidEnd);
+        return $query->where(function ($q) use ($column, $today): void {
+            $q->whereNull($column)->orWhereDate($column, '>=', $today);
         });
     }
 
@@ -119,3 +123,4 @@ class Company extends Model
         return $this->hasOne(Subscription::class)->latestOfMany('end_date');
     }
 }
+

@@ -29,6 +29,9 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+            // التنقل بين القوائم من غير إعادة تحميل الصفحة بالكامل: بيقلل اللاج
+            // اللى كان بيحصل كل ما تتنقل بين صفحة وصفحة.
+            ->spa()
             ->maxContentWidth(Width::Full)
             ->login(Login::class)
             ->profile(isSimple: false)
@@ -544,6 +547,7 @@ HTML),
             ]);
     }
 }
+
 
 
 

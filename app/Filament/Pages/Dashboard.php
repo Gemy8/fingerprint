@@ -275,6 +275,61 @@ HTML;
         .fi-wi-stats-overview-stat-value { font-size: 1.5rem !important; }
         .fi-wi-chart .fi-section, .fi-wi-table:not(:has(.today-la)) .fi-ta-ctn { border-radius: 16px !important; }
     }
+
+    /* ===== شكل التحميل =====
+       الويدجت بتتحمّل لوحدها بعد ما الصفحة تظهر، وكانت بتبان ككروت فاضية.
+       هنا بنرسم هيكل خفيف بنفس ألوان الموقع لحد ما المحتوى يوصل. */
+    .fi-loading-section {
+        position: relative;
+        min-height: 200px;
+        padding: 1.15rem 1.25rem !important;
+        background: #ffffff !important;
+        border: none !important;
+        border-radius: 18px !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px -12px rgba(79, 70, 229, .14), inset 0 4px 0 #e2e8f0 !important;
+        overflow: hidden;
+    }
+    /* أول كارت في الشبكة هو البانر/الهيرو، وطوله أكبر من الباقي. */
+    .fi-grid > .fi-loading-section:nth-child(2) { min-height: 300px; }
+    .fi-loading-section::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-repeat: no-repeat;
+        background-image:
+            linear-gradient(#e6ecf5, #e6ecf5),
+            linear-gradient(#eaf0f7, #eaf0f7),
+            linear-gradient(#f2f6fb, #f2f6fb),
+            linear-gradient(#f2f6fb, #f2f6fb);
+        background-size: 8.5rem .8rem, 4.5rem 1.5rem, 12rem .65rem, 9rem .65rem;
+        background-position: right 1.25rem top 1.3rem, right 1.25rem top 2.55rem, right 1.25rem top 4.6rem, right 1.25rem top 5.6rem;
+        animation: rb-skeleton-pulse 1.6s ease-in-out infinite;
+    }
+    .fi-loading-section::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(100deg, transparent 25%, rgba(148, 163, 184, .16) 50%, transparent 75%);
+        transform: translateX(-120%);
+        animation: rb-skeleton-sweep 1.6s ease-in-out infinite;
+    }
+    @keyframes rb-skeleton-pulse { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+    @keyframes rb-skeleton-sweep { 0% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+    .dark .fi-loading-section {
+        background: rgba(30, 41, 59, .9) !important;
+        box-shadow: 0 8px 24px -12px rgba(0, 0, 0, .5), inset 0 4px 0 #334155 !important;
+    }
+    .dark .fi-loading-section::before {
+        background-image:
+            linear-gradient(rgba(148, 163, 184, .22), rgba(148, 163, 184, .22)),
+            linear-gradient(rgba(148, 163, 184, .14), rgba(148, 163, 184, .14)),
+            linear-gradient(rgba(148, 163, 184, .10), rgba(148, 163, 184, .10)),
+            linear-gradient(rgba(148, 163, 184, .10), rgba(148, 163, 184, .10));
+    }
+    .dark .fi-loading-section::after { background: linear-gradient(100deg, transparent 25%, rgba(148, 163, 184, .12) 50%, transparent 75%); }
+    @media (prefers-reduced-motion: reduce) {
+        .fi-loading-section::before, .fi-loading-section::after { animation: none; }
+    }
 </style>
 HTML;
     }
