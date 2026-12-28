@@ -121,16 +121,27 @@ class DeviceAttendanceSyncService
         // أي يوم بصماته موجودة بس صفوف الحضور بتاعته ناقصة بيتحسب من جديد كمان.
         // ده بيغطي إن حد يمسح يوم كامل من «الحضور والانصراف» ويعمل مزامنة تانية،
         // أو يمسح صف موظف واحد ليوم فيه بصمات — الاتنين بيرجعوا.
+        $rebuildDays = [];
+
         foreach (array_keys($daysWithPunches) as $date) {
             if (! isset($daysToProcess[$date]) && $this->dayNeedsRebuild((string) $date, (int) $device->company_id)) {
-                $daysToProcess[$date] = true;
+                $rebuildDays[(string) $date] = true;
             }
         }
 
+        // الأحدث الأول وبحد أقصى 20 يوم في المزامنة الواحدة، عشان مزامنة واحدة متبقاش تقيلة.
+        if (count($rebuildDays) > 20) {
+            $newestDays = array_keys($rebuildDays);
+            rsort($newestDays);
+            $rebuildDays = array_fill_keys(array_slice($newestDays, 0, 20), true);
+        }
+
+        $processDays = $daysToProcess + $rebuildDays;
+
         $protected = 0;
 
-        foreach (array_keys($daysToProcess) as $date) {
-            $protected += $this->processDay($date, (int) $device->company_id);
+        foreach (array_keys($processDays) as $date) {
+            $protected += $this->processDay((string) $date, (int) $device->company_id);
         }
 
         $unmatched = $this->unmatchedPunchCodes((int) $device->company_id, array_keys($codes));
@@ -141,8 +152,12 @@ class DeviceAttendanceSyncService
                 number_format($newPunches),
                 count($daysToProcess),
             );
-        } elseif ($daysToProcess !== []) {
-            $message = sprintf('مفيش بصمات جديدة — اتحسب من جديد %d يوم', count($daysToProcess));
+
+            if ($rebuildDays !== []) {
+                $message .= sprintf(' — واتحسب من جديد %d يوم ناقص', count($rebuildDays));
+            }
+        } elseif ($rebuildDays !== []) {
+            $message = sprintf('مفيش بصمات جديدة — اتحسب من جديد %d يوم', count($rebuildDays));
         } else {
             $message = 'مفيش بصمات جديدة';
         }
@@ -160,7 +175,7 @@ class DeviceAttendanceSyncService
             DeviceSyncRunner::STATUS_OK,
             $message,
             $newPunches,
-            count($daysToProcess),
+            count($processDays),
             $protected,
             $unmatched,
         );
@@ -173,7 +188,8 @@ class DeviceAttendanceSyncService
                 'device' => (string) ($device->location ?: $device->ip_address),
                 'logs' => $imported,
                 'new' => $newPunches,
-                'days' => count($daysToProcess),
+                'days' => count($processDays),
+                'rebuilt' => count($rebuildDays),
                 'protected' => $protected,
             ],
             (int) $device->company_id,
@@ -183,7 +199,8 @@ class DeviceAttendanceSyncService
             'ok' => true,
             'imported' => $imported,
             'new' => $newPunches,
-            'days' => count($daysToProcess),
+            'days' => count($processDays),
+            'days_rebuilt' => count($rebuildDays),
             'days_with_punches' => count($daysWithPunches),
             'protected' => $protected,
             'unmatched' => $unmatched,
@@ -192,11 +209,12 @@ class DeviceAttendanceSyncService
     }
 
     /**
-     * هل اليوم ده عليه بصمات لموظفين معروفين بس صفوف حضورهم ناقصة؟
+     * هل اليوم ده عليه بصمات لموظفين معروفين ومحسوبة فعلاً في سجل الحضور؟
      *
-     * بيحصل لما حد يمسح يوم كامل من «الحضور والانصراف» (أو صف موظف واحد) ويعمل
-     * مزامنة تانية: البصمات موجودة أصلًا في قاعدة البيانات، فالمزامنة مش شايفة
-     * «بصمة جديدة» ومش بتحسب اليوم. الدالة دي بتكشف الحالة دي فيتحسب اليوم تاني.
+     * المعيار هو التغطية الحقيقية مش وجود صف: شاشة «الحضور والانصراف» بتعمل صف
+     * «غائب» تلقائي لأي يوم ممسوح أول ما تفتحها، فلو قِسنا بوجود الصفوف اليوم
+     * هيبان محسوب وهو مش محسوب. فبنتأكد إن كل موظف بصم في اليوم ده له صف فيه
+     * وقت حضور أو انصراف حقيقي، وإلا اليوم بيتحسب من جديد.
      */
     private function dayNeedsRebuild(string $date, int $companyId): bool
     {
@@ -231,13 +249,21 @@ class DeviceAttendanceSyncService
             return false;
         }
 
-        $rows = Attendance::query()->withoutGlobalScopes()
+        // الصفوف اللي بتتعمل تلقائي كـ«غائب» أو «راحة» مش دليل إن اليوم اتحسب،
+        // فالمعيار إن الموظف اللي بصم يبقى له صف فيه وقت حضور أو انصراف فعلي.
+        $coveredIds = Attendance::query()->withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->onDate($date)
             ->whereIn('employee_id', $employeeIds)
-            ->count();
+            ->where(function ($query): void {
+                $query->whereNotNull('check_in_time')->orWhereNotNull('check_out_time');
+            })
+            ->pluck('employee_id')
+            ->unique()
+            ->values()
+            ->all();
 
-        return $rows < count($employeeIds);
+        return count($coveredIds) < count($employeeIds);
     }
 
     /**
