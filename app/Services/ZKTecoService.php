@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Log;
 use Rats\Zkteco\Lib\ZKTeco;
 use Throwable;
 
@@ -34,7 +35,10 @@ class ZKTecoService
         $this->address = null;
 
         if (! extension_loaded('sockets') || ! function_exists('socket_create')) {
-            $this->lastError = 'إضافة sockets غير مفعّلة على السيرفر، فمش ممكن الاتصال بجهاز البصمة. كلّم مسؤول السيرفر يفعّلها.';
+            // التفاصيل التقنية للسجل بس، والمستخدم بيشوف كلام مفهوم.
+            Log::error('ZKTeco: امتداد sockets غير مفعّل في PHP، فمش ممكن الاتصال بجهاز البصمة.');
+
+            $this->lastError = 'مش قادر أتصل بجهاز البصمة. جرّب تانى، ولو اتكرر كلّم اللى ظبّطلك النظام.';
 
             return false;
         }
@@ -64,11 +68,9 @@ class ZKTecoService
             $this->applyTimeout($this->zk);
 
             if (! $this->zk->connect()) {
-                $this->lastError = sprintf(
-                    'الجهاز مش بيرد على %s. اتأكد إنه شغال ومتصل بالشبكة، وإن البورت %d مفتوح ومتوجّه للجهاز.',
-                    $this->address,
-                    $port,
-                );
+                Log::warning('ZKTeco: الجهاز مش بيرد.', ['address' => $this->address]);
+
+                $this->lastError = 'الجهاز مش بيرد. اتأكد إنه شغال ومتصل بالنت، وبعدها جرّب المزامنة تانى.';
                 $this->closeSocket();
 
                 return false;
@@ -77,7 +79,9 @@ class ZKTecoService
             return true;
         } catch (Throwable $e) {
             report($e);
-            $this->lastError = sprintf('تعذر الاتصال بالجهاز %s: %s', $this->address, $this->cleanLibraryMessage($e->getMessage()));
+            Log::warning('ZKTeco: فشل الاتصال بالجهاز.', ['address' => $this->address, 'error' => $e->getMessage()]);
+
+            $this->lastError = 'مش قادر أتصل بجهاز البصمة. جرّب تانى، ولو اتكرر كلّم اللى ظبّطلك النظام.';
             $this->closeSocket();
 
             return false;
@@ -100,11 +104,9 @@ class ZKTecoService
             $logs = $this->zk->getAttendance() ?: [];
         } catch (Throwable $e) {
             report($e);
-            $this->lastError = sprintf(
-                'الجهاز %s اتصل، لكن القراءة اتقطعت قبل ما سجلات البصمة توصل: %s',
-                (string) $this->address,
-                $this->cleanLibraryMessage($e->getMessage()),
-            );
+            Log::warning('ZKTeco: القراءة اتقطعت بعد الاتصال.', ['address' => $this->address, 'error' => $e->getMessage()]);
+
+            $this->lastError = 'الجهاز اتصل، لكن البصمات ما وصلتش. جرّب تانى، ولو اتكرر كلّم اللى ظبّطلك النظام.';
 
             return null;
         }
@@ -112,10 +114,9 @@ class ZKTecoService
         // المكتبة بتكتب في سجلها لما تستسلم من قراءة البيانات. فلو السجل كبر
         // والنتيجة فاضية، يبقى القراءة فشلت مش إن الجهاز مفيهوش بصمات.
         if ($logs === [] && $this->logSize($logPath) > $logSizeBefore) {
-            $this->lastError = sprintf(
-                'الجهاز %s اتصل، لكن مش بيرد على قراءة السجلات (مهلة القراءة). جرّب تانى، ولو اتكرر اتأكد إن الجهاز مش مشغول بسيرفر سحابي (ADMS) وإن البورت مفتوح صح.',
-                (string) $this->address,
-            );
+            Log::warning('ZKTeco: مهلة قراءة السجلات — المكتبة سجلت فشل قراءة.', ['address' => $this->address]);
+
+            $this->lastError = 'الجهاز اتصل، لكن مش بيرد على قراءة البصمات. جرّب تانى، ولو اتكرر كلّم اللى ظبّطلك النظام.';
 
             return null;
         }
@@ -155,16 +156,6 @@ class ZKTecoService
         @touch($path);
 
         define('ZK_LIB_LOG', $path);
-    }
-
-    protected function cleanLibraryMessage(string $message): string
-    {
-        // أخطاء كتابة سجل المكتبة مش سبب فشل المزامنة، فمش بنعرضها للمستخدم.
-        if (str_contains($message, 'file_put_contents') || str_contains($message, 'logs/')) {
-            return 'الجهاز مش بيرد على طلب قراءة السجلات. جرّب تانى، ولو اتكرر اتأكد إن الجهاز مش مشغول بمزامنة تانية أو بسيرفر سحابي (ADMS).';
-        }
-
-        return $message;
     }
 
     protected function logSize(string $path): int

@@ -24,16 +24,31 @@
 
     <div class="card">
         <div class="muted">الحالة الآن</div>
-        <div class="state-value {{ $nextAction === 'in' ? 'is-out' : 'is-in' }}">
-            {{ $nextAction === 'in' ? 'لم تسجل حضور اليوم' : 'أنت مسجل حضور' }}
-        </div>
-        <div class="muted" style="margin-bottom: 14px;">
-            @if ($todayPunches->isNotEmpty())
-                آخر بصمة {{ $todayPunches->last()->punch_time->format('H:i') }}
+        <div class="state-value {{ $state === 'in' ? 'is-in' : 'is-out' }}">
+            @if ($state === 'in')
+                أنت مسجل حضور
+            @elseif ($state === 'done')
+                سجلت حضورك وانصرافك النهاردة
             @else
-                لا توجد بصمات اليوم
+                لم تسجل حضور اليوم
             @endif
         </div>
+        <div class="muted" style="margin-bottom: 14px;">
+            @if ($todayRow?->check_in_time)
+                حضور {{ $todayRow->check_in_time->format('H:i') }}
+                @if ($todayRow->check_out_time)
+                    — انصراف {{ $todayRow->check_out_time->format('H:i') }}
+                @endif
+            @else
+                لسه ما اتسجلش حضور ولا انصراف النهاردة
+            @endif
+        </div>
+
+        @if ($unaccountedPunches)
+            <div class="alert alert-info" style="margin: 0 0 12px;">
+                بصماتك النهاردة مسجلة، ولسه ما اتحسبتش في سجل الحضور.
+            </div>
+        @endif
 
         <div class="btn-row">
             <button
@@ -78,29 +93,6 @@
             @endforeach
         </div>
     @endif
-
-    <div class="card">
-        <h2 class="card-title">بصمات اليوم</h2>
-
-        @if ($todayPunches->isEmpty())
-            <div class="empty">لا توجد بصمات مسجلة اليوم.</div>
-        @else
-            @foreach ($todayPunches as $punch)
-                <div class="row">
-                    <span class="row-time">{{ $punch->punch_time->format('H:i') }}</span>
-                    <span class="muted">
-                        {{ $punch->type === 'out' ? 'انصراف' : ($punch->type === 'in' ? 'حضور' : 'بصمة') }}
-                        @if ($punch->source === 'location')
-                            — من الموقع
-                        @endif
-                    </span>
-                    @if ($punch->location_id)
-                        <span class="badge info">{{ $punch->location?->name ?? 'موقع' }}</span>
-                    @endif
-                </div>
-            @endforeach
-        @endif
-    </div>
 
     <div class="card">
         <h2 class="card-title">آخر الأيام</h2>
@@ -240,3 +232,4 @@
         })();
     </script>
 @endpush
+

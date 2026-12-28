@@ -118,6 +118,15 @@ class DeviceAttendanceSyncService
             }
         }
 
+        // أي يوم بصماته موجودة بس صفوف الحضور بتاعته ناقصة بيتحسب من جديد كمان.
+        // ده بيغطي إن حد يمسح يوم كامل من «الحضور والانصراف» ويعمل مزامنة تانية،
+        // أو يمسح صف موظف واحد ليوم فيه بصمات — الاتنين بيرجعوا.
+        foreach (array_keys($daysWithPunches) as $date) {
+            if (! isset($daysToProcess[$date]) && $this->dayNeedsRebuild((string) $date, (int) $device->company_id)) {
+                $daysToProcess[$date] = true;
+            }
+        }
+
         $protected = 0;
 
         foreach (array_keys($daysToProcess) as $date) {
@@ -126,11 +135,17 @@ class DeviceAttendanceSyncService
 
         $unmatched = $this->unmatchedPunchCodes((int) $device->company_id, array_keys($codes));
 
-        $message = sprintf(
-            '%s بصمة جديدة في %d يوم',
-            number_format($newPunches),
-            count($daysToProcess),
-        );
+        if ($newPunches > 0) {
+            $message = sprintf(
+                '%s بصمة جديدة في %d يوم',
+                number_format($newPunches),
+                count($daysToProcess),
+            );
+        } elseif ($daysToProcess !== []) {
+            $message = sprintf('مفيش بصمات جديدة — اتحسب من جديد %d يوم', count($daysToProcess));
+        } else {
+            $message = 'مفيش بصمات جديدة';
+        }
 
         if ($protected > 0) {
             $message .= sprintf(' — %d صف معدّل بإيد اتساب زي ما هو', $protected);
@@ -174,6 +189,55 @@ class DeviceAttendanceSyncService
             'unmatched' => $unmatched,
             'message' => 'تمت المزامنة بنجاح',
         ];
+    }
+
+    /**
+     * هل اليوم ده عليه بصمات لموظفين معروفين بس صفوف حضورهم ناقصة؟
+     *
+     * بيحصل لما حد يمسح يوم كامل من «الحضور والانصراف» (أو صف موظف واحد) ويعمل
+     * مزامنة تانية: البصمات موجودة أصلًا في قاعدة البيانات، فالمزامنة مش شايفة
+     * «بصمة جديدة» ومش بتحسب اليوم. الدالة دي بتكشف الحالة دي فيتحسب اليوم تاني.
+     */
+    private function dayNeedsRebuild(string $date, int $companyId): bool
+    {
+        $start = Carbon::parse($date)->startOfDay();
+        $end = $start->copy()->endOfDay();
+
+        $punchedCodes = FingerprintLog::query()
+            ->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereBetween('punch_time', [$start, $end])
+            ->pluck('punch_code')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($punchedCodes === []) {
+            return false;
+        }
+
+        $employeeIds = Employee::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where(function ($query) use ($punchedCodes): void {
+                $query->whereIn('biometric_code', $punchedCodes)
+                    ->orWhereIn('employee_code', $punchedCodes);
+            })
+            ->pluck('id')
+            ->all();
+
+        // مفيش موظف مطابق لأكواد البصمات دي، يبقى مفيش صفوف متوقعة أصلًا.
+        if ($employeeIds === []) {
+            return false;
+        }
+
+        $rows = Attendance::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->onDate($date)
+            ->whereIn('employee_id', $employeeIds)
+            ->count();
+
+        return $rows < count($employeeIds);
     }
 
     /**

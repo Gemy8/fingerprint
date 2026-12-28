@@ -85,10 +85,21 @@ class DevicesTable
                             return;
                         }
 
+                        if ($result['busy']) {
+                            Notification::make()
+                                ->title('فيه مزامنة شغالة بالفعل')
+                                ->body($result['message'])
+                                ->info()
+                                ->send();
+
+                            return;
+                        }
+
                         Notification::make()
-                            ->title($result['busy'] ? 'فيه مزامنة شغالة بالفعل' : 'مش ممكن تبدأ المزامنة')
+                            ->title('المزامنة ما بدأتش')
                             ->body($result['message'])
-                            ->warning()
+                            ->danger()
+                            ->persistent()
                             ->send();
                     }),
             ])

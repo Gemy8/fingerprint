@@ -14,6 +14,9 @@ use Throwable;
  * بيفضل مستني المدة دي بيتقطع من السيرفر ويرجع صفحة خطأ داخلية. فبقينا
  * بنشغّل أمر artisan attendance:sync كعملية مستقلة، والويب بيرجع فوراً،
  * والنتيجة بتتكتب في ملف حالة لكل جهاز والصفحة بتقرأه.
+ *
+ * ومش بنفترض إن العملية قامت: الأمر بيسجل نفسه أول ما يبدأ، والويب بيستنى
+ * لحظة ويتأكد إن التسجيل ده حصل فعلاً قبل ما يقول للمستخدم إنها بدأت.
  */
 class DeviceSyncRunner
 {
@@ -24,6 +27,9 @@ class DeviceSyncRunner
     public const STATUS_SKIPPED = 'skipped';
 
     public const STATUS_RUNNING = 'running';
+
+    /** الحالة اللي بتتقال لما العملية تسيب أثر «جارية» ومتقفلش. */
+    public const STATUS_STALE = 'stale';
 
     /** ملف القفل: بيمنع تشغيلين في نفس الوقت. */
     public static function lockPath(): string
@@ -37,14 +43,26 @@ class DeviceSyncRunner
         return storage_path('logs/attendance-sync.log');
     }
 
+    /** بصمة بيسجلها الأمر نفسه أول ما يبدأ، عشان الويب يتأكد إنه قام. */
+    public static function runMarkerPath(): string
+    {
+        return storage_path('framework/attendance-sync.started.json');
+    }
+
+    /** نتيجة آخر تشغيل كامل (أي مشغّل: الزرار أو المهمة المجدولة). */
+    public static function lastRunPath(): string
+    {
+        return storage_path('framework/attendance-sync.last-run.json');
+    }
+
     /** ملف حالة جهاز واحد (آخر مزامنة، عدد البصمات، سبب الفشل). */
     public static function statusPath(int $deviceId): string
     {
         return storage_path('app/device-sync/device-' . $deviceId . '.json');
     }
 
-    /** هل فيه مزامنة شغالة دلوقتي؟ */
-    public function isRunning(): bool
+    /** هل فيه مزامنة شغالة دلوقتي؟ (القفل محجوز = فيه تشغيل فعلي) */
+    public static function isRunning(): bool
     {
         $handle = @fopen(self::lockPath(), 'c');
 
@@ -64,17 +82,18 @@ class DeviceSyncRunner
     }
 
     /**
-     * يبدأ المزامنة في الخلفية ويرجع فوراً.
+     * يبدأ المزامنة في الخلفية ويرجع فوراً — بعد ما يتأكد إنها قامت فعلاً.
      *
-     * @return array{started:bool,busy:bool,message:string}
+     * @return array{started:bool,verified:bool,busy:bool,message:string}
      */
     public function start(?int $deviceId = null): array
     {
-        if ($this->isRunning()) {
+        if (self::isRunning()) {
             return [
                 'started' => false,
+                'verified' => true,
                 'busy' => true,
-                'message' => 'فيه مزامنة شغالة بالفعل، استنى لما تخلص وبعدها جرّب تانى.',
+                'message' => 'فيه مزامنة شغالة دلوقتي. استنى لما تخلص، والنتيجة هتظهر لوحدها في الجدول.',
             ];
         }
 
@@ -83,8 +102,9 @@ class DeviceSyncRunner
         if (! is_file($artisan)) {
             return [
                 'started' => false,
+                'verified' => false,
                 'busy' => false,
-                'message' => 'ملف artisan مش موجود في مسار التطبيق، فمش ممكن تشغيل المزامنة من هنا.',
+                'message' => 'مش قادر أبدأ المزامنة دلوقتي. جرّب تانى بعد شوية، ولو كل مرة تطلع الرسالة دي كلّم اللى ظبّطلك النظام.',
             ];
         }
 
@@ -94,22 +114,48 @@ class DeviceSyncRunner
             $arguments .= ' --device=' . (int) $deviceId;
         }
 
+        $requestedAt = microtime(true);
+
         if (! $this->spawn($artisan, $arguments)) {
             return [
                 'started' => false,
+                'verified' => false,
                 'busy' => false,
-                'message' => 'السيرفر مش بيسمح بتشغيل عملية في الخلفية من المتصفح (popen/proc_open مقفولين). المزامنة المجدولة هي اللي هتنفذها، اتأكد إن مهمة schedule:run مفعّلة في بليكس.',
+                'message' => 'المزامنة ما بدأتش. جرّب تانى بعد شوية، ولو كل مرة تطلع الرسالة دي كلّم اللى ظبّطلك النظام.',
             ];
         }
 
+        // بنستنى لحد ٣ ثواني ونشوف هل الأمر سجّل نفسه. مفيش تسجيل = العملية ما قامتش.
+        $deadline = microtime(true) + 3.0;
+
+        while (microtime(true) < $deadline) {
+            if (self::hasStartedSince($requestedAt)) {
+                return [
+                    'started' => true,
+                    'verified' => true,
+                    'busy' => false,
+                    'message' => 'المزامنة بدأت وشغالة دلوقتي. استنى دقيقة أو دقيقتين، والنتيجة هتظهر لوحدها في الجدول.',
+                ];
+            }
+
+            usleep(250000);
+        }
+
         return [
-            'started' => true,
+            'started' => false,
+            'verified' => false,
             'busy' => false,
-            'message' => 'المزامنة بتشتغل في الخلفية. النتيجة هتظهر في عمود «آخر مزامنة» في خلال دقيقة أو دقيقتين — الصفحة بتتحدث لوحدها.',
+            'message' => 'المزامنة ما بدأتش. جرّب تانى بعد شوية، ولو كل مرة تطلع الرسالة دي كلّم اللى ظبّطلك النظام.',
         ];
     }
 
-    /** تشغيل الأمر كعملية مستقلة بعيد عن دورة حياة طلب الويب. */
+    /**
+     * تشغيل الأمر كعملية مستقلة بعيد عن دورة حياة طلب الويب.
+     *
+     * على IIS بنجرّب proc_open الأول من غير shell ومن غير pipes: العملية بتشوف
+     * ملفات للسجل بدل الأنابيب الموروثة، فمابتتقتلش لما طلب الويب يخلص.
+     * لو ده مقفول، بنرجع لـ popen مع start /B.
+     */
     protected function spawn(string $artisan, string $arguments): bool
     {
         $php = $this->phpBinary();
@@ -118,6 +164,24 @@ class DeviceSyncRunner
         @touch($log);
 
         $inner = sprintf('"%s" "%s" %s', $php, $artisan, $arguments);
+
+        if (function_exists('proc_open') && ! $this->isDisabled('proc_open')) {
+            $descriptors = [
+                0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'],
+                1 => ['file', $log, 'a'],
+                2 => ['file', $log, 'a'],
+            ];
+
+            $options = PHP_OS_FAMILY === 'Windows' ? ['bypass_shell' => true] : [];
+
+            // من غير pipes: العملية مش واخدة مقابض الطلب، فبتكمل بعده.
+            $process = @proc_open($inner, $descriptors, $pipes, base_path(), null, $options);
+
+            // مش بنقفل العملية بـ proc_close عشان ما نستناهاش تخلص.
+            if (is_resource($process)) {
+                return true;
+            }
+        }
 
         $command = PHP_OS_FAMILY === 'Windows'
             ? sprintf('start /B "" %s >> "%s" 2>&1', $inner, $log)
@@ -129,21 +193,6 @@ class DeviceSyncRunner
             if (is_resource($handle)) {
                 @pclose($handle);
 
-                return true;
-            }
-        }
-
-        if (function_exists('proc_open') && ! $this->isDisabled('proc_open')) {
-            $descriptors = [
-                0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'],
-                1 => ['file', $log, 'a'],
-                2 => ['file', $log, 'a'],
-            ];
-
-            $process = @proc_open($command, $descriptors, $pipes, base_path());
-
-            // مش بنقفل العملية بـ proc_close عشان ما نستناهاش تخلص.
-            if (is_resource($process)) {
                 return true;
             }
         }
@@ -183,6 +232,90 @@ class DeviceSyncRunner
         $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
 
         return in_array($function, $disabled, true);
+    }
+
+    /** الأمر بينده الدالة دي أول ما يبدأ، فبنسجل الوقت بدقة. */
+    public static function markRunStarted(): void
+    {
+        try {
+            $path = self::runMarkerPath();
+            File::ensureDirectoryExists(dirname($path));
+
+            File::put($path, (string) json_encode([
+                'started_at' => microtime(true),
+                'at' => now()->toIso8601String(),
+                'pid' => function_exists('getmypid') ? getmypid() : null,
+            ], JSON_UNESCAPED_UNICODE));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** هل فيه تشغيل بدأ بعد الوقت ده؟ */
+    public static function hasStartedSince(float $timestamp): bool
+    {
+        try {
+            $path = self::runMarkerPath();
+
+            if (! is_file($path)) {
+                return false;
+            }
+
+            $data = json_decode((string) @file_get_contents($path), true);
+
+            return is_array($data) && (float) ($data['started_at'] ?? 0) >= $timestamp;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    /** آخر تشغيل خلص (ناجح أو فيه أجهزة فشلت). */
+    public static function markRunFinished(string $status, array $summary = []): void
+    {
+        try {
+            $path = self::lastRunPath();
+            File::ensureDirectoryExists(dirname($path));
+
+            File::put($path, (string) json_encode([
+                'at' => now()->toIso8601String(),
+                'status' => $status,
+                'summary' => $summary,
+            ], JSON_UNESCAPED_UNICODE));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * @return array{at:?Carbon,status:?string,summary:array}
+     */
+    public static function lastRun(): array
+    {
+        $empty = ['at' => null, 'status' => null, 'summary' => []];
+
+        try {
+            $path = self::lastRunPath();
+
+            if (! is_file($path)) {
+                return $empty;
+            }
+
+            $data = json_decode((string) @file_get_contents($path), true);
+
+            if (! is_array($data)) {
+                return $empty;
+            }
+
+            return [
+                'at' => filled($data['at'] ?? null) ? Carbon::parse($data['at']) : null,
+                'status' => filled($data['status'] ?? null) ? (string) $data['status'] : null,
+                'summary' => is_array($data['summary'] ?? null) ? $data['summary'] : [],
+            ];
+        } catch (Throwable $e) {
+            report($e);
+
+            return $empty;
+        }
     }
 
     /** تسجيل نتيجة المزامنة للجهاز عشان تظهر في صفحة الأجهزة. */
@@ -267,6 +400,17 @@ class DeviceSyncRunner
             report($e);
         }
 
+        // «جارية» بتتقال بس لو فيه تشغيل فعلي شغال دلوقتي. لو العملية اتقطعت
+        // (السيرفر قطعها أو الجهاز علّق) بنقول الحقيقة بدل ما تفضل «جارية» للأبد.
+        if ($status['status'] === self::STATUS_RUNNING) {
+            $fresh = $status['at'] && $status['at']->greaterThan(now()->subMinutes(10));
+
+            if (! $fresh || ! self::isRunning()) {
+                $status['status'] = self::STATUS_STALE;
+                $status['message'] = 'آخر مزامنة ما كملتش. جرّب تانى، ولو اتكرر كلّم اللى ظبّطلك النظام.';
+            }
+        }
+
         return $status;
     }
 
@@ -303,6 +447,7 @@ class DeviceSyncRunner
             self::STATUS_FAILED => 'فشلت',
             self::STATUS_SKIPPED => 'اتخطت',
             self::STATUS_RUNNING => 'جارية',
+            self::STATUS_STALE => 'اتقطعت',
             default => '—',
         };
     }
@@ -314,6 +459,7 @@ class DeviceSyncRunner
             self::STATUS_FAILED => 'danger',
             self::STATUS_SKIPPED => 'warning',
             self::STATUS_RUNNING => 'info',
+            self::STATUS_STALE => 'warning',
             default => 'gray',
         };
     }

@@ -19,6 +19,9 @@ class SyncAttendanceCommand extends Command
 
     protected $description = 'Pull punches from every active fingerprint device and process attendance. Runs from the scheduler or from the devices page in the background, never inside a web request.';
 
+    /** @var array{devices:int,failed:int} */
+    private array $summary = ['devices' => 0, 'failed' => 0];
+
     public function handle(DeviceAttendanceSyncService $sync): int
     {
         $lock = $this->takeLock();
@@ -29,8 +32,22 @@ class SyncAttendanceCommand extends Command
             return self::SUCCESS;
         }
 
+        // بنسجل بداية التشغيل فوراً: الويب بيستنى اللحظة دي عشان يعرف إن العملية
+        // قامت فعلاً، مش بس إن أمر التشغيل اتبعت.
+        DeviceSyncRunner::markRunStarted();
+
         try {
-            return $this->syncDevices($sync);
+            $code = $this->syncDevices($sync);
+
+            DeviceSyncRunner::markRunFinished($this->summary['failed'] > 0 ? 'partial' : 'ok', $this->summary);
+
+            return $code;
+        } catch (Throwable $e) {
+            report($e);
+            DeviceSyncRunner::markRunFinished('failed', $this->summary);
+            $this->error('المزامنة وقفت: ' . $e->getMessage());
+
+            return self::FAILURE;
         } finally {
             @flock($lock, LOCK_UN);
             @fclose($lock);
@@ -119,13 +136,26 @@ class SyncAttendanceCommand extends Command
                 $result = $sync->syncDevice($device, $logs);
                 $seconds = (int) round(microtime(true) - $startedAt);
 
-                $message = sprintf(
-                    'اتسحبت %s بصمة، منها %s جديدة في %d يوم — %d ثانية',
-                    number_format(count($response['logs'])),
-                    number_format((int) ($result['new'] ?? 0)),
-                    (int) $result['days'],
-                    $seconds,
-                );
+                $pulled = number_format(count($response['logs']));
+
+                if ((int) ($result['new'] ?? 0) > 0) {
+                    $message = sprintf(
+                        'اتسحبت %s بصمة، منها %s جديدة في %d يوم — %d ثانية',
+                        $pulled,
+                        number_format((int) $result['new']),
+                        (int) $result['days'],
+                        $seconds,
+                    );
+                } elseif ((int) $result['days'] > 0) {
+                    $message = sprintf(
+                        'اتسحبت %s بصمة — مفيش جديدة، واتحسب من جديد %d يوم — %d ثانية',
+                        $pulled,
+                        (int) $result['days'],
+                        $seconds,
+                    );
+                } else {
+                    $message = sprintf('اتسحبت %s بصمة — مفيش جديدة ولا أيام محتاجة حساب — %d ثانية', $pulled, $seconds);
+                }
 
                 if (($result['protected'] ?? 0) > 0) {
                     $message .= sprintf(' — %d صف معدّل بإيد اتساب زي ما هو', (int) $result['protected']);
@@ -155,9 +185,17 @@ class SyncAttendanceCommand extends Command
                 $failed++;
                 report($e);
                 $this->error("Device #{$device->id}: {$e->getMessage()}");
-                DeviceSyncRunner::rememberStatus($device, DeviceSyncRunner::STATUS_FAILED, mb_substr($e->getMessage(), 0, 250));
+
+                // التفاصيل التقنية بتروح للسجل، والمستخدم بيشوف كلام مفهوم.
+                DeviceSyncRunner::rememberStatus(
+                    $device,
+                    DeviceSyncRunner::STATUS_FAILED,
+                    'المزامنة ما كملتش. جرّب تانى، ولو اتكرر كلّم اللى ظبّطلك النظام.',
+                );
             }
         }
+
+        $this->summary = ['devices' => $devices->count(), 'failed' => $failed];
 
         $this->info(sprintf('[%s] خلصت — أجهزة فشلت: %d من %d.', now()->format('Y-m-d H:i:s'), $failed, $devices->count()));
 
